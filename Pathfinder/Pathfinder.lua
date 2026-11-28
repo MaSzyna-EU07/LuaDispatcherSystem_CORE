@@ -24,8 +24,10 @@ function Pathfinder:new(start, target)
     -- TODO: Incorporate this for faster lowest cost search?
     self.possibilitySortFn = function(a, b) return a.cost < b.cost end
 
-    -- Total cost is calculated like this: `total = base * speedPenaltyMult + heuristic`
-    ---@type table<Tile, {cost: {base: number, speedPenaltyMult: number, heuristic: number, total: number}, explored: boolean, speed: integer, dirFrom: integer}>
+    -- Total cost is calculated like this: `total = base + heuristic`.
+    -- `base` is the sum of the costs of all steps taken so far, each multiplied by the speed penalty for that step.
+    -- Every step costs more than zero, so `base` strictly increases along any path.
+    ---@type table<Tile, {cost: {base: number, heuristic: number, total: number}, explored: boolean, speed: integer, dirFrom: integer}>
     self.tiles = {}
 
     self:createInitialPossibility()
@@ -55,7 +57,7 @@ end
 function Pathfinder:createInitialPossibility()
     assert(_Utils.tableIsEmpty(self.tiles), "Attempted to create initial possibilities for a non-empty pathfinder!")
     local dirFrom = assert(self.start:getSemaphoreDirection() or self.start:getWarpExitDirection(), string.format("First tile %s must be a semaphore or an exit! (if you're reading this that means it isn't lol)", self.start:getLocation()))
-    self.tiles[self.start] = {cost = {base = 0, speedPenaltyMult = 1, heuristic = self:getHeuristic(self.start), total = self:getHeuristic(self.start)}, explored = false, speed = math.huge, dirFrom = _Dir.invertDir(dirFrom)}
+    self.tiles[self.start] = {cost = {base = 0, heuristic = self:getHeuristic(self.start), total = self:getHeuristic(self.start)}, explored = false, speed = math.huge, dirFrom = _Dir.invertDir(dirFrom)}
 end
 
 ---Does a single step of the pathfinding procedure.
@@ -95,7 +97,7 @@ function Pathfinder:findPath()
     end
 
     -- If we've got here, we've found the path !!
-    local path = assert(self:getPath(self.target))
+    local path = assert(self:getPath(self.target), "Could not trace the found path back to the starting tile!")
     --_Log.write("Path found:", Severity.SUCCESS, 1)
     for i, node in ipairs(path) do
         --_Log.write(string.format("    %s: pos=%s,%s dirs=%s,%s", i, node.tile.x, node.tile.y, node.dir1, node.dir2), Severity.SUCCESS, 1)
@@ -115,39 +117,41 @@ function Pathfinder:exploreTile(tile)
     local directions = tile:getPossibleTrackDirections(entry.dirFrom)
     for i, direction in ipairs(directions) do
         local nextTile = tile:getNeighbor(direction)
-        if nextTile and self:canEnterTile(nextTile) then
-            -- For each neighbor tile that exists, make a new entry to fill stuff into.
-            local nextEntry = {
-                cost = {base = entry.cost.base, speedPenaltyMult = entry.cost.speedPenaltyMult, heuristic = self:getHeuristic(nextTile), total = nil},
-                explored = false,
-                speed = entry.speed,
-                dirFrom = _Dir.invertDir(direction)
-            }
-            -- Add a base cost.
-            if nextTile:isDoubleSwitch() then
-                nextEntry.cost.base = nextEntry.cost.base + 4
-            elseif nextTile:isSwitch() then
-                nextEntry.cost.base = nextEntry.cost.base + 4
-            else
-                nextEntry.cost.base = nextEntry.cost.base + 1
-            end
+        local existingEntry = nextTile and self.tiles[nextTile]
+        -- Explored tiles are final. Reopening one would change the parent of a tile which may already have descendants,
+        -- and that can create a cycle in the `dirFrom` chain which `:getPath()` follows.
+        if nextTile and not (existingEntry and existingEntry.explored) and self:canEnterTile(nextTile) then
             -- Check the maximum speed for the PREVIOUS tile, as we don't know where we'll go from the tile we are stepping on.
-            local speed = tile:getSpeedForDirections(entry.dirFrom, direction)
-            -- Check if that's a reduction from the currently known maximum speed. If so, incur a penalty.
+            -- A speed restriction stays in force until the next semaphore.
+            local speed = math.min(entry.speed, tile:getSpeedForDirections(entry.dirFrom, direction))
             if speed < entry.speed then
                 _Log.write(string.format("Tile %s reduces speed from %s to %s", tile:getLocation(), entry.speed, speed))
-                nextEntry.cost.speedPenaltyMult = speed and math.max(self.speed / speed, 1) or 1
-                nextEntry.speed = speed
             end
+            -- Calculate the cost of this step.
+            local stepCost = 1
+            if nextTile:isDoubleSwitch() then
+                stepCost = 4
+            elseif nextTile:isSwitch() then
+                stepCost = 4
+            end
+            -- Penalize slow steps: the cost is multiplied by how many times slower than the train's maximum speed this step is.
+            stepCost = stepCost * math.max(self.speed / speed, 1)
+            -- For each neighbor tile that exists, make a new entry to fill stuff into.
+            local nextEntry = {
+                cost = {base = entry.cost.base + stepCost, heuristic = self:getHeuristic(nextTile), total = nil},
+                explored = false,
+                speed = speed,
+                dirFrom = _Dir.invertDir(direction)
+            }
             -- Also check if we will reset the maximum speed on this tile, if it's a new semaphore tile.
             if nextTile:isSemaphore() and nextTile:getSemaphoreDirection() == direction and (self.mode == PathMode.SHUNT or nextTile.semaphoreType ~= SemaphoreType.TM) then
                 nextEntry.speed = math.huge
             end
             -- Calculate the total cost.
-            nextEntry.cost.total = nextEntry.cost.base * nextEntry.cost.speedPenaltyMult + nextEntry.cost.heuristic
+            nextEntry.cost.total = nextEntry.cost.base + nextEntry.cost.heuristic
             -- Check if we've already been on that tile.
             -- In such case, only consider the less costly option. In other words, if we've just discovered a less optimal option, discard it.
-            if not self.tiles[nextTile] or nextEntry.cost.total < self.tiles[nextTile].cost.total then
+            if not existingEntry or nextEntry.cost.total < existingEntry.cost.total then
                 self.tiles[nextTile] = nextEntry
             end
         end
@@ -215,7 +219,8 @@ function Pathfinder:canEnterTile(tile, prevTile)
 end
 
 ---Returns the already calculated path from the following tile.
----Returns `nil` if the specified tile hasn't been explored and as such found a way to.
+---Returns `nil` if the specified tile hasn't been explored and as such found a way to,
+---or if the path cannot be traced back to the starting tile (a broken or cyclic chain of tiles).
 ---@param tile Tile The tile to be calculated from.
 ---@return Path?
 function Pathfinder:getPath(tile)
@@ -225,13 +230,31 @@ function Pathfinder:getPath(tile)
     -- Work our way backwards.
     ---@type Path
     local path = {}
+    ---@type table<Tile, true>
+    local visited = {}
     local curTile = tile
     while true do
-        table.insert(path, 1, {tile = curTile, dir1 = self.tiles[curTile].dirFrom, dir2 = path[1] and _Dir.invertDir(path[1].dir1)})
+        -- Never loop forever, even if the tile chain is broken.
+        if visited[curTile] then
+            _Log.write(string.format("Path tracing failed: tile %s visited twice!", curTile:getLocation()), Severity.ERROR, 1)
+            return
+        end
+        visited[curTile] = true
+        local entry = self.tiles[curTile]
+        if not entry then
+            _Log.write(string.format("Path tracing failed: tile %s has not been reached by the pathfinder!", curTile:getLocation()), Severity.ERROR, 1)
+            return
+        end
+        table.insert(path, 1, {tile = curTile, dir1 = entry.dirFrom, dir2 = path[1] and _Dir.invertDir(path[1].dir1)})
         if curTile == self.start then
             break
         end
-        curTile = assert(curTile:getNeighbor(self.tiles[curTile].dirFrom))
+        local prevTile = curTile:getNeighbor(entry.dirFrom)
+        if not prevTile then
+            _Log.write(string.format("Path tracing failed: tile %s has no neighbor in direction %s!", curTile:getLocation(), entry.dirFrom), Severity.ERROR, 1)
+            return
+        end
+        curTile = prevTile
     end
     return path
 end
