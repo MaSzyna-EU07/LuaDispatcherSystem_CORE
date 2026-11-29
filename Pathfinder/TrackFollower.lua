@@ -95,6 +95,8 @@ function TrackFollower:step()
         local dir
         if self.switchPolicy == TrackFollowerSwitchPolicy.RANDOM then
             dir = _Utils.iTableGetRandomValue(self.tile:getPossibleTrackDirections(sourceDir))
+        elseif self.switchPolicy == TrackFollowerSwitchPolicy.PLUS then
+            dir = self:getPlusDirection(sourceDir)
         else
             dir = self.tile:getNextTrackDirection(sourceDir)
         end
@@ -118,6 +120,27 @@ function TrackFollower:step()
         table.insert(self.path, {tile = self.tile, dir1 = _Dir.invertDir(self.direction)})
     end
     return true
+end
+
+---Returns the direction to go towards from the current tile with all its switches in the "+" (normal) position.
+---If only one direction is possible, it is returned whatever the switch positions. Returns `nil` at a dead end.
+---@private
+---@param sourceDir integer The direction the follower has come from.
+---@return integer?
+function TrackFollower:getPlusDirection(sourceDir)
+    local dirs = self.tile:getPossibleTrackDirections(sourceDir)
+    if #dirs <= 1 then
+        return dirs[1]
+    end
+    for i, dir in ipairs(dirs) do
+        local allPlus = true
+        for suffix, state in pairs(self.tile:getSwitchStatesForDirections(sourceDir, dir)) do
+            allPlus = allPlus and state
+        end
+        if allPlus then
+            return dir
+        end
+    end
 end
 
 ---Performs a step until the provided function returns `true` or until the follower gets stuck.
