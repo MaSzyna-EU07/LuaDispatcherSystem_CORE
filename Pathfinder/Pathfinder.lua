@@ -345,7 +345,6 @@ function Pathfinder:getItineraries(path)
         -- If we are at the end of an itinerary, the previous itinerary gets its next semaphore assigned.
         if (boundary or i == #path) and i > 1 then
             itineraries[#itineraries]:setNext(not node.tile.semaphoreOwnShield and node.tile.semaphoreID or (node.tile:isBuffer() and 0 or math.huge))
-            _Com.highlightTile(node.tile.schematic.shortcut, node.tile.x, node.tile.y, 1)
         end
         -- Make a new itinerary if we have crossed an itinerary boundary (a semaphore).
         if boundary and i < #path then
