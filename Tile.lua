@@ -2,6 +2,7 @@ local Class = require("lua.core.class")
 local Severity = require("lua.core.Utils.LogSeverity")
 local PathMode = require("lua.core.Enums.PathMode")
 local SemaphoreType = require("lua.core.Enums.SemaphoreType")
+local BlockadeDirection = require("lua.core.Enums.BlockadeDirection")
 
 ---@class Tile : Class
 ---@overload fun(schematic: Schematic, x: integer, y: integer): Tile
@@ -557,10 +558,10 @@ function Tile:sendSemaphoreUnreserve()
 end
 
 ---Sends a command to the server to change this tile's blockade direction.
----@param direction boolean? The target blockade direction.
+---@param direction BlockadeDirection? The target blockade direction.
 function Tile:sendBlockadeDirection(direction)
 	if self.blockadeID then
-		_Com.sendCommand("b " .. self.blockadeID .. " " .. (direction and "n" or (direction == false and "p" or "x")))
+		_Com.sendCommand("b " .. self.blockadeID .. " " .. (direction == BlockadeDirection.BACKWARD and "n" or (direction == BlockadeDirection.FORWARD and "p" or "x")))
 	end
 end
 
