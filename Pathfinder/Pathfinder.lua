@@ -252,6 +252,12 @@ function Pathfinder:canEnterTile(tile, prevTile)
             _Log.write(string.format("At %s: Went past a train in shunting mode!", tile:getLocation()))
             return false
         end
+        -- A forced switch ("rozprucie") cannot be passed until it is unforced. Like the occupancy, this is temporary,
+        -- so it is checked only when dispatching, and not when planning or indexing (which ignore the occupancy).
+        if tile:isSwitchForced() then
+            _Log.write(string.format("At %s: Switch forced!", tile:getLocation()))
+            return false
+        end
     end
     if not tile:isPathModeAllowed(self.mode) then
         -- The track is not allowing this dispatching mode (i.e. forbids shunting or trains)

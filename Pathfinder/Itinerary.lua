@@ -88,6 +88,11 @@ function Itinerary:canBeDispatched()
     -- This only really matters for shunting, but absolutely shouldn't be neglected.
     for switchID, trackID in pairs(self.switchesToTracks) do
         local switch = _Obj:assertGetSwitch(switchID)
+        -- A forced switch ("rozprucie") is out of service until it is unforced, so no signal may lead over it.
+        if switch.forced then
+            _Log.write(string.format("Cannot dispatch itinerary from %s: switch %s is forced", self.semaphore, switchID))
+            return false
+        end
         local track = _Obj:assertGetTrack(trackID)
         if not track:isClear() and switch.state ~= self.switches[switchID] then
             _Log.write(string.format("Cannot dispatch itinerary from %s: switch %s cannot be freely switched", self.semaphore, switchID))
