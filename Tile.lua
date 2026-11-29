@@ -30,7 +30,7 @@ function Tile:new(schematic, x, y)
 	self.trackID = nil -- Track ID for this tile.
 	---@type string?
 	self.switchID = nil -- Switch ID for this tile.
-	self.switchFlip = false -- Whether the switch's sides are flipped ("+" means straight, "-" means left/right).
+	self.switchFlip = false -- Whether the switch's sides are flipped ("+" means left/right, "-" means straight).
 	self.switchFlipABCD = false -- Whether the double switch's sides are flipped (`ab` is on the right side, `cd` is on the left side).
 	---@type string?
 	self.semaphoreID = nil -- Semaphore ID for this tile.
@@ -56,8 +56,8 @@ function Tile:new(schematic, x, y)
 	---@type string?
 	self.stationPlatform = nil -- The platform number for this track on its station. Should be used only for target tiles.
 	self.maxSpeed = math.huge -- The maximum speed for this Tile. Is `math.huge` if no limit is specified.
-	self.maxSpeedPlus = math.huge -- Maximum speed for this Tile when the switch on this Tile is set to `true` ("+"). Is `math.huge` if no limit is specified.
-	self.maxSpeedMinus = math.huge -- Maximum speed for this Tile when the switch on this Tile is set to `false` ("-"). Is `math.huge` if no limit is specified.
+	self.maxSpeedPlus = math.huge -- Maximum speed for this Tile when the switch on this Tile is set to `true` ("+"), or when a double switch is set straight. Is `math.huge` if no limit is specified.
+	self.maxSpeedMinus = math.huge -- Maximum speed for this Tile when the switch on this Tile is set to `false` ("-"), or when a double switch is set to a curve. Is `math.huge` if no limit is specified.
 	self.trainTarget = false -- Whether this Tile can be used as a target for train paths.
 	self.shuntTarget = false -- Whether this Tile can be used as a target for shunting paths.
 	self.targetW24 = false -- Whether this Tile's target will make its pathfinding semaphore display a W24 signal.
@@ -405,8 +405,8 @@ function Tile:getSpeedForSwitchStates(states)
 	if self:isSwitch() then
 		local switchSpeed
 		if self:isDoubleSwitch() then
-			-- Straight = "-", curve = "+"
-			switchSpeed = states["ab"] ~= states["cd"] and self.maxSpeedPlus or self.maxSpeedMinus
+			-- A double switch is set straight when both its switches are in the same position, like a single switch in the "+" position.
+			switchSpeed = states["ab"] == states["cd"] and self.maxSpeedPlus or self.maxSpeedMinus
 		else
 			switchSpeed = states[""] and self.maxSpeedPlus or self.maxSpeedMinus
 		end
