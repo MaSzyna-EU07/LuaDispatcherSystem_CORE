@@ -24,11 +24,22 @@ function Pathfinder:new(start, target)
     -- TODO: Incorporate this for faster lowest cost search?
     self.possibilitySortFn = function(a, b) return a.cost < b.cost end
 
+    -- Each entry in this table is an exploration possibility.
+    --
+    -- The entries are keyed per tile AND THEN per the direction that tile has been entered from (`dirFrom`), because the same tile
+    -- can be passed in different directions (for example, a crossing or a loop) and each of them leads to different tiles.
+    --
+    -- `prevDirFrom` is the `dirFrom` of the entry on the previous tile (the neighbor in the `dirFrom` direction), used for tracing the route back at the end.
+    -- It is `nil` only for the starting entry.
+    --
     -- Total cost is calculated like this: `total = base + heuristic`.
     -- `base` is the sum of the costs of all steps taken so far, each multiplied by the speed penalty for that step.
     -- Every step costs more than zero, so `base` strictly increases along any path.
-    ---@type table<Tile, {cost: {base: number, heuristic: number, total: number}, explored: boolean, speed: integer, dirFrom: integer}>
+    ---@alias PathfinderEntry {cost: {base: number, heuristic: number, total: number}, explored: boolean, speed: integer, dirFrom: integer, prevDirFrom: integer?}
+    ---@type table<Tile, table<integer, PathfinderEntry>>
     self.tiles = {}
+    ---@type integer?
+    self.targetDirFrom = nil -- Stores the direction the target tile has been entered from after pathfinding is complete.
 
     self:createInitialPossibility()
 end
@@ -52,26 +63,61 @@ function Pathfinder:setIgnoreOccupied(ignoreOccupied)
     self.ignoreOccupied = ignoreOccupied
 end
 
+---Returns a pathfinder entry for the specified combination of tile and the direction it has been entered from, or `nil` if it is not there.
+---@private
+---@param tile Tile? The tile to be searched for.
+---@param dirFrom integer? The direction the tile has been entered from.
+---@return PathfinderEntry?
+function Pathfinder:getEntry(tile, dirFrom)
+    return tile and dirFrom and self.tiles[tile] and self.tiles[tile][dirFrom]
+end
+
+---Sets a pathfinder entry for the specified combination of tile and the direction it has been entered from.
+---@private
+---@param tile Tile The tile to be used.
+---@param dirFrom integer The direction the tile has been entered from.
+---@param entry PathfinderEntry The pathfinder entry to be saved.
+function Pathfinder:setEntry(tile, dirFrom, entry)
+    self.tiles[tile] = self.tiles[tile] or {}
+    self.tiles[tile][dirFrom] = entry
+end
+
+---Returns the direction the specified tile has been entered from with the lowest total cost so far, or `nil` if this tile has not been reached at all.
+---@private
+---@param tile Tile? The tile to be checked.
+---@return integer?
+function Pathfinder:getBestDirFrom(tile)
+    local bestDirFrom, bestEntry = nil, nil
+    for dirFrom, entry in pairs(tile and self.tiles[tile] or {}) do
+        if not bestEntry or entry.cost.total < bestEntry.cost.total then
+            bestDirFrom, bestEntry = dirFrom, entry
+        end
+    end
+    return bestDirFrom
+end
+
 ---Creates the initial possibility starting from this Pathfinder's first tile.
 ---@private
 function Pathfinder:createInitialPossibility()
     assert(_Utils.tableIsEmpty(self.tiles), "Attempted to create initial possibilities for a non-empty pathfinder!")
-    local dirFrom = assert(self.start:getSemaphoreDirection() or self.start:getWarpExitDirection(), string.format("First tile %s must be a semaphore or an exit! (if you're reading this that means it isn't lol)", self.start:getLocation()))
-    self.tiles[self.start] = {cost = {base = 0, heuristic = self:getHeuristic(self.start), total = self:getHeuristic(self.start)}, explored = false, speed = math.huge, dirFrom = _Dir.invertDir(dirFrom)}
+    local dir = assert(self.start:getSemaphoreDirection() or self.start:getWarpExitDirection(), string.format("First tile %s must be a semaphore or an exit! (if you're reading this that means it isn't lol)", self.start:getLocation()))
+    local dirFrom = _Dir.invertDir(dir)
+    self:setEntry(self.start, dirFrom, {cost = {base = 0, heuristic = self:getHeuristic(self.start), total = self:getHeuristic(self.start)}, explored = false, speed = math.huge, dirFrom = dirFrom})
 end
 
 ---Does a single step of the pathfinding procedure.
----Returns `true` if we've found the target tile, `false` if there are no tiles left to explore, and `nil` if the pathfinder should keep going.
+---Returns `true` if we've found the target tile (this also sets the `targetDirFrom` field), `false` if there are no tiles left to explore, and `nil` if the pathfinder should keep going.
 ---@return boolean?
 function Pathfinder:findPathStep()
     -- Find the unexplored tile with the lowest cost and explore it.
     -- TODO: Separate the queue?
-    local tile = self:getNextUnexploredTile()
+    local tile, dirFrom = self:getNextUnexploredTile()
     if not tile then
         return false
     end
-    self:exploreTile(tile)
+    self:exploreTile(tile, dirFrom)
     if tile == self.target then
+        self.targetDirFrom = dirFrom
         return true
     end
 end
@@ -97,7 +143,7 @@ function Pathfinder:findPath()
     end
 
     -- If we've got here, we've found the path !!
-    local path = assert(self:getPath(self.target), "Could not trace the found path back to the starting tile!")
+    local path = assert(self:getPath(self.target, self.targetDirFrom), "Could not trace the found path back to the starting tile!")
     --_Log.write("Path found:", Severity.SUCCESS, 1)
     for i, node in ipairs(path) do
         --_Log.write(string.format("    %s: pos=%s,%s dirs=%s,%s", i, node.tile.x, node.tile.y, node.dir1, node.dir2), Severity.SUCCESS, 1)
@@ -105,25 +151,27 @@ function Pathfinder:findPath()
     return path
 end
 
----Explores the possibilities for the specified tile and registers new tiles if anything new is found.
----If this tile is not in the tile list or is marked as already explored, returns without doing anything.
+---Explores the possibilities for the specified tile entered from the specified direction and registers new entries if anything new is found.
+---If this combination is not in the tile list or is marked as already explored, returns without doing anything.
 ---@param tile Tile The tile to be explored.
-function Pathfinder:exploreTile(tile)
-    local entry = self.tiles[tile]
-    if not entry then
+---@param dirFrom integer The direction the tile has been entered from.
+function Pathfinder:exploreTile(tile, dirFrom)
+    local entry = self:getEntry(tile, dirFrom)
+    if not entry or entry.explored then
         return
     end
     -- Get all directions we can go towards
-    local directions = tile:getPossibleTrackDirections(entry.dirFrom)
+    local directions = tile:getPossibleTrackDirections(dirFrom)
     for i, direction in ipairs(directions) do
         local nextTile = tile:getNeighbor(direction)
-        local existingEntry = nextTile and self.tiles[nextTile]
-        -- Explored tiles are final. Reopening one would change the parent of a tile which may already have descendants,
-        -- and that can create a cycle in the `dirFrom` chain which `:getPath()` follows.
+        local nextDirFrom = _Dir.invertDir(direction)
+        local existingEntry = self:getEntry(nextTile, nextDirFrom)
+        -- Explored entries are final. Reopening one would change the parent of an entry which may already have descendants,
+        -- and that can create a cycle in the chain which `:getPath()` follows.
         if nextTile and not (existingEntry and existingEntry.explored) and self:canEnterTile(nextTile) then
             -- Check the maximum speed for the PREVIOUS tile, as we don't know where we'll go from the tile we are stepping on.
             -- A speed restriction stays in force until the next semaphore.
-            local speed = math.min(entry.speed, tile:getSpeedForDirections(entry.dirFrom, direction))
+            local speed = math.min(entry.speed, tile:getSpeedForDirections(dirFrom, direction))
             if speed < entry.speed then
                 _Log.write(string.format("Tile %s reduces speed from %s to %s", tile:getLocation(), entry.speed, speed))
             end
@@ -141,7 +189,8 @@ function Pathfinder:exploreTile(tile)
                 cost = {base = entry.cost.base + stepCost, heuristic = self:getHeuristic(nextTile), total = nil},
                 explored = false,
                 speed = speed,
-                dirFrom = _Dir.invertDir(direction)
+                dirFrom = nextDirFrom,
+                prevDirFrom = dirFrom
             }
             -- Also check if we will reset the maximum speed on this tile, if it's a new semaphore tile.
             if nextTile:isSemaphore() and nextTile:getSemaphoreDirection() == direction and (self.mode == PathMode.SHUNT or nextTile.semaphoreType ~= SemaphoreType.TM) then
@@ -152,7 +201,7 @@ function Pathfinder:exploreTile(tile)
             -- Check if we've already been on that tile.
             -- In such case, only consider the less costly option. In other words, if we've just discovered a less optimal option, discard it.
             if not existingEntry or nextEntry.cost.total < existingEntry.cost.total then
-                self.tiles[nextTile] = nextEntry
+                self:setEntry(nextTile, nextDirFrom, nextEntry)
             end
         end
     end
@@ -169,18 +218,20 @@ function Pathfinder:getHeuristic(tile)
     return math.sqrt(dx * dx + dy * dy) * 2
 end
 
----Returns the next unexplored tile with the lowest cost.
----If there are no tiles to explore left, returns `nil`.
+---Returns the next unexplored pair (tile, the direction it has been entered from) with the lowest cost.
+---If there are no entries to explore left, returns `nil, nil`.
 ---@private
----@return Tile?
+---@return Tile?, integer?
 function Pathfinder:getNextUnexploredTile()
-    local lowest = nil
-    for tile, entry in pairs(self.tiles) do
-        if not entry.explored and (not lowest or entry.cost.total < self.tiles[lowest].cost.total) then
-            lowest = tile
+    local lowestTile, lowestDirFrom, lowestEntry = nil, nil, nil
+    for tile, entries in pairs(self.tiles) do
+        for dirFrom, entry in pairs(entries) do
+            if not entry.explored and (not lowestEntry or entry.cost.total < lowestEntry.cost.total) then
+                lowestTile, lowestDirFrom, lowestEntry = tile, dirFrom, entry
+            end
         end
     end
-    return lowest
+    return lowestTile, lowestDirFrom
 end
 
 ---Returns whether this Pathfinder can enter the specified tile.
@@ -218,43 +269,49 @@ function Pathfinder:canEnterTile(tile, prevTile)
     return true
 end
 
----Returns the already calculated path from the following tile.
+---Returns the already calculated path to the following tile entered from the specified direction.
+---If the direction is not specified, the cheapest way of reaching that tile found so far is used.
 ---Returns `nil` if the specified tile hasn't been explored and as such found a way to,
----or if the path cannot be traced back to the starting tile (a broken or cyclic chain of tiles).
----@param tile Tile The tile to be calculated from.
+---or if the path cannot be traced back to the starting tile (a broken or cyclic chain of entries).
+---@param tile Tile? The tile to be calculated from.
+---@param dirFrom integer? The direction the tile has been entered from.
 ---@return Path?
-function Pathfinder:getPath(tile)
-    if not self.tiles[tile] then
+function Pathfinder:getPath(tile, dirFrom)
+    dirFrom = dirFrom or self:getBestDirFrom(tile)
+    if not self:getEntry(tile, dirFrom) then
         return
     end
+    ---@cast tile Tile
+    ---@cast dirFrom integer
     -- Work our way backwards.
     ---@type Path
     local path = {}
-    ---@type table<Tile, true>
+    ---@type table<PathfinderEntry, true>
     local visited = {}
-    local curTile = tile
+    local curTile, curDirFrom = tile, dirFrom
     while true do
-        -- Never loop forever, even if the tile chain is broken.
-        if visited[curTile] then
-            _Log.write(string.format("Path tracing failed: tile %s visited twice!", curTile:getLocation()), Severity.ERROR, 1)
-            return
-        end
-        visited[curTile] = true
-        local entry = self.tiles[curTile]
+        local entry = self:getEntry(curTile, curDirFrom)
         if not entry then
-            _Log.write(string.format("Path tracing failed: tile %s has not been reached by the pathfinder!", curTile:getLocation()), Severity.ERROR, 1)
+            _Log.write(string.format("Path tracing failed: tile %s entered from direction %s has not been reached by the pathfinder!", curTile:getLocation(), curDirFrom), Severity.ERROR, 1)
             return
         end
-        table.insert(path, 1, {tile = curTile, dir1 = entry.dirFrom, dir2 = path[1] and _Dir.invertDir(path[1].dir1)})
-        if curTile == self.start then
+        -- Never loop forever, even if the entry chain is broken.
+        if visited[entry] then
+            _Log.write(string.format("Path tracing failed: tile %s entered from direction %s visited twice!", curTile:getLocation(), curDirFrom), Severity.ERROR, 1)
+            return
+        end
+        visited[entry] = true
+        table.insert(path, 1, {tile = curTile, dir1 = curDirFrom, dir2 = path[1] and _Dir.invertDir(path[1].dir1)})
+        -- Only the starting entry has no previous entry. The path can pass through the starting tile again in a different direction.
+        if not entry.prevDirFrom then
             break
         end
-        local prevTile = curTile:getNeighbor(entry.dirFrom)
+        local prevTile = curTile:getNeighbor(curDirFrom)
         if not prevTile then
-            _Log.write(string.format("Path tracing failed: tile %s has no neighbor in direction %s!", curTile:getLocation(), entry.dirFrom), Severity.ERROR, 1)
+            _Log.write(string.format("Path tracing failed: tile %s has no neighbor in direction %s!", curTile:getLocation(), curDirFrom), Severity.ERROR, 1)
             return
         end
-        curTile = prevTile
+        curTile, curDirFrom = prevTile, entry.prevDirFrom
     end
     return path
 end
