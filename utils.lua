@@ -25,7 +25,6 @@ function utils.loadFile(path)
 	if not file then
 		return
 	end
-	-- Use the file handle directly: `io.input()` would change the default input of the whole Lua state, which can be shared with other scripts.
 	local contents = file:read("*a")
 	file:close()
 	return contents
@@ -38,7 +37,6 @@ end
 function utils.saveFile(path, data, append)
 	local file = io.open(path, append and "a" or "w")
 	assert(file, string.format("SAVE FILE FAIL: %s", path))
-	-- Use the file handle directly: `io.output()` would change the default output of the whole Lua state, which can be shared with other scripts.
 	file:write(data)
 	file:close()
 end
