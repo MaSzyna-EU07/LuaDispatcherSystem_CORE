@@ -49,6 +49,8 @@ function Tile:new(schematic, x, y)
 	self.semaphoreFourPhase = false -- Whether this tile's semaphore is four phase (when two semaphores ahead are S1, this one will display a fake reduced speed next).
 	---@type string|Speed?
 	self.semaphoreNext = nil -- The default next speed or semaphore when the pathfinder doesn't specify one.
+	---@type string[]?
+	self.semaphoreRepeaters = nil -- IDs of the repeaters ("powtarzacze", e.g. warning shields) showing this semaphore's signal, for sceneries which do not link them on their own.
 	---@type string?
 	self.stationName = nil -- The station name for this track. Should be used only for target tiles.
 	---@type string?
@@ -616,6 +618,7 @@ function Tile:serialize()
 		semaphoreShortSpeed = not _Utils.tableIsEmpty(self.semaphoreShortSpeed) and _Utils.stringifyKeys(self.semaphoreShortSpeed) or nil,
 		semaphoreFourPhase = self.semaphoreFourPhase or nil,
 		semaphoreNext = self.semaphoreNext,
+		semaphoreRepeaters = self.semaphoreRepeaters,
 		stationName = self.stationName,
 		stationTrack = self.stationTrack,
 		stationPlatform = self.stationPlatform,
@@ -665,6 +668,7 @@ function Tile:deserialize(t)
 	self.semaphoreShortSpeed = t.semaphoreShortSpeed and (type(t.semaphoreShortSpeed) == "table" and _Utils.numifyKeys(t.semaphoreShortSpeed) or {[0] = t.semaphoreShortSpeed}) or {}
 	self.semaphoreFourPhase = t.semaphoreFourPhase == true
 	self.semaphoreNext = t.semaphoreNext
+	self.semaphoreRepeaters = t.semaphoreRepeaters
 	self.stationName = t.stationName
 	self.stationTrack = t.stationTrack
 	self.stationPlatform = t.stationPlatform
