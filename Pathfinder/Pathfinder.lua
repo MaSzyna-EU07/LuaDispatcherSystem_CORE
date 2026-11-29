@@ -84,11 +84,11 @@ end
 
 ---Returns the direction the specified tile has been entered from with the lowest total cost so far, or `nil` if this tile has not been reached at all.
 ---@private
----@param tile Tile? The tile to be checked.
+---@param tile Tile The tile to be checked.
 ---@return integer?
 function Pathfinder:getBestDirFrom(tile)
     local bestDirFrom, bestEntry = nil, nil
-    for dirFrom, entry in pairs(tile and self.tiles[tile] or {}) do
+    for dirFrom, entry in pairs(self.tiles[tile] or {}) do
         if not bestEntry or entry.cost.total < bestEntry.cost.total then
             bestDirFrom, bestEntry = dirFrom, entry
         end
@@ -273,7 +273,7 @@ end
 ---If the direction is not specified, the cheapest way of reaching that tile found so far is used.
 ---Returns `nil` if the specified tile hasn't been explored and as such found a way to,
 ---or if the path cannot be traced back to the starting tile (a broken or cyclic chain of entries).
----@param tile Tile? The tile to be calculated from.
+---@param tile Tile The tile to be calculated from.
 ---@param dirFrom integer? The direction the tile has been entered from.
 ---@return Path?
 function Pathfinder:getPath(tile, dirFrom)
@@ -281,7 +281,6 @@ function Pathfinder:getPath(tile, dirFrom)
     if not self:getEntry(tile, dirFrom) then
         return
     end
-    ---@cast tile Tile
     ---@cast dirFrom integer
     -- Work our way backwards.
     ---@type Path
