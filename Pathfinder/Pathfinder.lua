@@ -165,7 +165,7 @@ function Pathfinder:exploreTile(tile, dirFrom)
         local existingEntry = self:getEntry(nextTile, nextDirFrom)
         -- Explored entries are final. Reopening one would change the parent of an entry which may already have descendants,
         -- and that can create a cycle in the chain which `:getPath()` follows.
-        if nextTile and not (existingEntry and existingEntry.explored) and self:canEnterTile(nextTile) then
+        if nextTile and not (existingEntry and existingEntry.explored) and self:canEnterTile(nextTile, tile) then
             -- Check the maximum speed for the PREVIOUS tile, as we don't know where we'll go from the tile we are stepping on.
             -- A speed restriction stays in force until the next semaphore.
             local speed = math.min(entry.speed, tile:getSpeedForDirections(dirFrom, direction))
@@ -247,8 +247,10 @@ function Pathfinder:canEnterTile(tile, prevTile)
             -- The track is for sure occupied when in train mode.
             _Log.write(string.format("At %s: Track occupied!", tile:getLocation()))
             return false
-        elseif self.mode == PathMode.SHUNT and tile:isTrackClear() and prevTile and prevTile:isTrackClear() == false then
+        elseif self.mode == PathMode.SHUNT and tile:isTrackClear() and prevTile and prevTile ~= self.start and prevTile:isTrackClear() == false then
             -- We went past the occupied segment when shunting. Unfortunately current technology doesn't permit us to jump over a train...
+            -- A shunting route may end on an occupied track (e.g. to couple to cars), but not go through it.
+            -- The semaphore the route starts on is skipped, as its tile may belong to the track the vehicle is on.
             _Log.write(string.format("At %s: Went past a train in shunting mode!", tile:getLocation()))
             return false
         end
