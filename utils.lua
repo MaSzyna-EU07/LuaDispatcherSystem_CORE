@@ -25,9 +25,9 @@ function utils.loadFile(path)
 	if not file then
 		return
 	end
-	io.input(file)
-	local contents = io.read("*a")
-	io.close(file)
+	-- Use the file handle directly: `io.input()` would change the default input of the whole Lua state, which can be shared with other scripts.
+	local contents = file:read("*a")
+	file:close()
 	return contents
 end
 
@@ -38,9 +38,9 @@ end
 function utils.saveFile(path, data, append)
 	local file = io.open(path, append and "a" or "w")
 	assert(file, string.format("SAVE FILE FAIL: %s", path))
-	io.output(file)
-	io.write(data)
-	io.close(file)
+	-- Use the file handle directly: `io.output()` would change the default output of the whole Lua state, which can be shared with other scripts.
+	file:write(data)
+	file:close()
 end
 
 ---Loads a file from a given path and interprets it as JSON data. Returns `nil` if the file doesn't exist. Errors out if the file does not contain valid JSON data.

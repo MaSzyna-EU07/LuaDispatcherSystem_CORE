@@ -528,9 +528,13 @@ end
 ---Sends a command to the server to unforce tile's switch. ("kasowanie rozprucia rozjazdu")
 function Tile:sendSwitchUnforce()
 	if self.switchID then
-		_Com.sendCommand("ju " .. self.switchID)
-		_Com.sendCommand("ju " .. self.switchID .. "ab")
-		_Com.sendCommand("ju " .. self.switchID .. "cd")
+		-- A double switch consists of the `ab` and `cd` switches, and only these exist on the server.
+		if self:isDoubleSwitch() then
+			_Com.sendCommand("ju " .. self.switchID .. "ab")
+			_Com.sendCommand("ju " .. self.switchID .. "cd")
+		else
+			_Com.sendCommand("ju " .. self.switchID)
+		end
 	end
 end
 

@@ -21,9 +21,6 @@ function Pathfinder:new(start, target)
     self.electrified = false
     self.ignoreOccupied = false
 
-    -- TODO: Incorporate this for faster lowest cost search?
-    self.possibilitySortFn = function(a, b) return a.cost < b.cost end
-
     -- Each entry in this table is an exploration possibility.
     --
     -- The entries are keyed per tile AND THEN per the direction that tile has been entered from (`dirFrom`), because the same tile
