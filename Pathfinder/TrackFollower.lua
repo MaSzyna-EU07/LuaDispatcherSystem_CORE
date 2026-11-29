@@ -78,14 +78,14 @@ function TrackFollower:step()
     if self.tile:isExitPoint() and self.tile:getWarpExitDirection() ~= self.direction then
         local destination = self.tile:getWarpDestination()
         if not destination then
-            _Log.write("Warp destination not found (dir=" .. self.direction .. ")", Severity.FAIL, 2)
+            _Log.write("Warp destination not found (dir=" .. self.direction .. ")", Severity.FAIL)
             -- Tile does not lead to a valid destination. End the scan here.
             return false
         end
         -- The exit can be anywhere on the new schematic, and at any angle too!
         local dir = destination:getWarpExitDirection()
         if not dir then
-            _Log.write(string.format("No direction to go towards - probably an improperly set exit tile at %s", destination:getLocation()), Severity.FAIL, 2)
+            _Log.write(string.format("No direction to go towards - probably an improperly set exit tile at %s", destination:getLocation()), Severity.FAIL)
             return false
         end
         self.tile = destination
@@ -110,7 +110,7 @@ function TrackFollower:step()
     local nextTile = self.tile:getNeighbor(self.direction)
     if not nextTile then
         -- We've reached the edge of the schematic. Dead end.
-        _Log.write("No nextTile (dir=" .. self.direction .. ")", Severity.FAIL, 2)
+        _Log.write("No nextTile (dir=" .. self.direction .. ")", Severity.FAIL)
         return false
     end
     self.tile = nextTile

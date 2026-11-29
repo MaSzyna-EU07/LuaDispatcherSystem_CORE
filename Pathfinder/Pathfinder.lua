@@ -128,10 +128,10 @@ function Pathfinder:findPath()
     while true do
         local result = self:findPathStep()
         if result == false then
-            _Log.write(string.format("Path from %s to %s not found!", self.start:getLocation(), self.target:getLocation()), Severity.FAIL, 1)
+            _Log.write(string.format("Path from %s to %s not found!", self.start:getLocation(), self.target:getLocation()), Severity.FAIL)
             return
         elseif result == true then
-            _Log.write(string.format("Path from %s to %s found!", self.start:getLocation(), self.target:getLocation()), Severity.SUCCESS, 1)
+            _Log.write(string.format("Path from %s to %s found!", self.start:getLocation(), self.target:getLocation()), Severity.SUCCESS)
             break
         end
         -- Infinite loop check
@@ -141,9 +141,9 @@ function Pathfinder:findPath()
 
     -- If we've got here, we've found the path !!
     local path = assert(self:getPath(self.target, self.targetDirFrom), "Could not trace the found path back to the starting tile!")
-    --_Log.write("Path found:", Severity.SUCCESS, 1)
+    --_Log.write("Path found:", Severity.SUCCESS)
     for i, node in ipairs(path) do
-        --_Log.write(string.format("    %s: pos=%s,%s dirs=%s,%s", i, node.tile.x, node.tile.y, node.dir1, node.dir2), Severity.SUCCESS, 1)
+        --_Log.write(string.format("    %s: pos=%s,%s dirs=%s,%s", i, node.tile.x, node.tile.y, node.dir1, node.dir2), Severity.SUCCESS)
     end
     return path
 end
@@ -294,12 +294,12 @@ function Pathfinder:getPath(tile, dirFrom)
     while true do
         local entry = self:getEntry(curTile, curDirFrom)
         if not entry then
-            _Log.write(string.format("Path tracing failed: tile %s entered from direction %s has not been reached by the pathfinder!", curTile:getLocation(), curDirFrom), Severity.ERROR, 1)
+            _Log.write(string.format("Path tracing failed: tile %s entered from direction %s has not been reached by the pathfinder!", curTile:getLocation(), curDirFrom), Severity.ERROR)
             return
         end
         -- Never loop forever, even if the entry chain is broken.
         if visited[entry] then
-            _Log.write(string.format("Path tracing failed: tile %s entered from direction %s visited twice!", curTile:getLocation(), curDirFrom), Severity.ERROR, 1)
+            _Log.write(string.format("Path tracing failed: tile %s entered from direction %s visited twice!", curTile:getLocation(), curDirFrom), Severity.ERROR)
             return
         end
         visited[entry] = true
@@ -310,7 +310,7 @@ function Pathfinder:getPath(tile, dirFrom)
         end
         local prevTile = curTile:getNeighbor(curDirFrom)
         if not prevTile then
-            _Log.write(string.format("Path tracing failed: tile %s has no neighbor in direction %s!", curTile:getLocation(), curDirFrom), Severity.ERROR, 1)
+            _Log.write(string.format("Path tracing failed: tile %s has no neighbor in direction %s!", curTile:getLocation(), curDirFrom), Severity.ERROR)
             return
         end
         curTile, curDirFrom = prevTile, entry.prevDirFrom
