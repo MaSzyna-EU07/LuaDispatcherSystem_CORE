@@ -10,6 +10,9 @@ local Itinerary = Class:derive("Itinerary")
 function Itinerary:new()
     ---@type table<string, true>
     self.tracks = {}
+    ---The tracks in the order of the path, from the semaphore onwards.
+    ---@type string[]
+    self.trackList = {}
     ---@type table<string, boolean>
     self.switches = {}
     ---@type table<string, string>
@@ -27,7 +30,10 @@ end
 ---Adds a track to this itinerary. Duplicates are ignored.
 ---@param name string The track ID.
 function Itinerary:addTrack(name)
-    self.tracks[name] = true
+    if not self.tracks[name] then
+        self.tracks[name] = true
+        table.insert(self.trackList, name)
+    end
 end
 
 ---Adds a switch to this itinerary.
@@ -115,9 +121,12 @@ function Itinerary:dispatch()
     end
     local semaphore = _Obj:assertGetSemaphore(self.semaphore)
     assert(self.speed, "Speed missing")
-    -- Reserve all tracks.
-    for track, _ in pairs(self.tracks) do
-        _Obj:assertGetTrack(track):reserve(semaphore)
+    -- Reserve all tracks, each one after the previous one of the path, so that the tracks know the order of the route.
+    local prev = nil
+    for i, trackID in ipairs(self.trackList) do
+        local track = _Obj:assertGetTrack(trackID)
+        track:reserve(semaphore, prev)
+        prev = track
     end
     -- Switch all switches.
     for switch, state in pairs(self.switches) do
