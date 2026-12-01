@@ -2,7 +2,7 @@ local Class = require("lua.core.class")
 local Severity = require("lua.core.Utils.LogSeverity")
 local PathMode = require("lua.core.Enums.PathMode")
 local SemaphoreType = require("lua.core.Enums.SemaphoreType")
-local BlockadeDirection = require("lua.core.Enums.BlockadeDirection")
+local Protocol = require("lua.core.Protocol")
 
 ---@class Tile : Class
 ---@overload fun(schematic: Schematic, x: integer, y: integer): Tile
@@ -523,7 +523,7 @@ end
 ---@param suffix "ab"|"cd"? Used for double switches, where the suffix determines which subswitch state should be changed.
 function Tile:sendSwitchState(state, suffix)
 	if self.switchID then
-		_Com.sendCommand("j " .. self.switchID .. (suffix or "") .. " " .. (state and "+" or "-"))
+		_Com.sendCommand("j " .. self.switchID .. (suffix or "") .. " " .. Protocol.Command.encodeSwitchState(state))
 	end
 end
 
@@ -546,8 +546,8 @@ end
 ---@param extras "w24"? An additional token to be sent, for example to show W24.
 function Tile:sendSemaphoreState(this, next, extras)
 	if self.semaphoreID then
-		next = type(next) == "string" and " :" .. next or (next and (" " .. next) or "")
-		_Com.sendCommand("s " .. self.semaphoreID .. " " .. (this == math.huge and "1" or this) .. next .. (extras and (" " .. extras) or ""))
+		local nextToken = next and (" " .. Protocol.Command.encodeNext(next)) or ""
+		_Com.sendCommand("s " .. self.semaphoreID .. " " .. Protocol.Command.encodeSpeed(this) .. nextToken .. (extras and (" " .. extras) or ""))
 	end
 end
 
@@ -567,7 +567,7 @@ end
 ---@param direction BlockadeDirection? The target blockade direction.
 function Tile:sendBlockadeDirection(direction)
 	if self.blockadeID then
-		_Com.sendCommand("b " .. self.blockadeID .. " " .. (direction == BlockadeDirection.BACKWARD and "n" or (direction == BlockadeDirection.FORWARD and "p" or "x")))
+		_Com.sendCommand("b " .. self.blockadeID .. " " .. Protocol.Command.encodeBlockadeDirection(direction))
 	end
 end
 

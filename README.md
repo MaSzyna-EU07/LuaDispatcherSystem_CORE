@@ -19,7 +19,7 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `Utils/DirUtils.lua` | The eight directions on a schematic |
 | `Tile.lua`, `TileDatabase.lua` | A schematic tile and the tile catalogue |
 | `Pathfinder/` | Route search on a schematic and the itineraries it produces |
-| `Protocol.lua` | The binary protocol from the server to the client: its header, version, opcodes and the encoding of the values |
+| `Protocol.lua` | The protocols between the server and the client: the binary log file (header, version, opcodes, the encoding of the values) and the tokens of the text commands |
 
 # How to use it
 

@@ -1,15 +1,22 @@
 local Time = require("lua.core.Time")
 local Speed = require("lua.core.Enums.Speed")
+local PathMode = require("lua.core.Enums.PathMode")
+local BlockadeDirection = require("lua.core.Enums.BlockadeDirection")
+local NotificationColor = require("lua.core.Enums.NotificationColor")
 
----The binary protocol in which the server writes what happens in the simulation to its log file (`.dsl`), and the client reads it.
+---The protocols between the server and the client.
 ---
+---The server writes what happens in the simulation to its log file (`.dsl`) in a binary protocol, and the client reads it.
 ---A log file starts with `Protocol.HEADER` and the four bytes of `Protocol.VERSION`. Then the messages follow, each one
 ---being an opcode (`Protocol.Op`) and its parameters. The messages do not carry their length, so both sides must agree on
 ---the parameters of each opcode exactly. Integers are big-endian. Object IDs take 2 bytes, and 0 means no object.
 ---Texts end with a `0x00` byte. Times take 3 bytes (see `Protocol.encodeTime()`).
 ---
+---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
+---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
+---
 ---This module holds the constants and the encoding of the values, so that the server and the client cannot drift apart.
----Writing and reading the messages stays with each of them.
+---Writing and reading the messages and the commands stays with each of them.
 local Protocol = {}
 
 ---The first four bytes of each log file.
@@ -70,6 +77,15 @@ Protocol.IMAGE_NAMES = {
     [0x41] = "sr1", [0x42] = "sr2", [0x43] = "sr3",
     [0x80] = "ms1", [0x81] = "ms2",
     [0xFF] = "sz",
+}
+
+---The notification colors by their bytes.
+---@type NotificationColor[]
+Protocol.NOTIFICATION_COLORS = {
+    NotificationColor.GREEN,
+    NotificationColor.RED,
+    NotificationColor.GRAY,
+    NotificationColor.ORANGE,
 }
 
 ---The number sent instead of a time when there is none.
@@ -250,6 +266,119 @@ end
 ---@return string?
 function Protocol.decodeOptionalText(text)
     return text ~= "" and text or nil
+end
+
+---Returns the byte of the given notification color, see `Protocol.NOTIFICATION_COLORS`.
+---@param color NotificationColor The color.
+---@return integer
+function Protocol.encodeNotificationColor(color)
+    for i, c in ipairs(Protocol.NOTIFICATION_COLORS) do
+        if c == color then
+            return i
+        end
+    end
+    error("Unknown notification color")
+end
+
+---Returns the notification color of the given byte, or `nil` if there is no such color.
+---@param byte integer The byte.
+---@return NotificationColor?
+function Protocol.decodeNotificationColor(byte)
+    return Protocol.NOTIFICATION_COLORS[byte]
+end
+
+--######################################################--
+---------------- T E X T   C O M M A N D S ---------------
+--######################################################--
+
+---The tokens of the values in the commands sent by the client. Each `encode*` function returns the token of a value,
+---and each `decode*` function returns the value of a token, or `nil` if the token is not valid.
+Protocol.Command = {}
+
+local PATH_MODES = {t = PathMode.TRAIN, s = PathMode.SHUNT}
+local PATH_MODE_TOKENS = {[PathMode.TRAIN] = "t", [PathMode.SHUNT] = "s"}
+local BLOCKADE_DIRECTIONS = {p = BlockadeDirection.FORWARD, n = BlockadeDirection.BACKWARD, x = BlockadeDirection.OFF}
+local BLOCKADE_DIRECTION_TOKENS = {[BlockadeDirection.FORWARD] = "p", [BlockadeDirection.BACKWARD] = "n", [BlockadeDirection.OFF] = "x"}
+
+---Returns the token of a speed: the speed in km/h, or `1` for Vmax (`math.huge`).
+---@param speed number The speed.
+---@return string
+function Protocol.Command.encodeSpeed(speed)
+    return speed == math.huge and "1" or tostring(speed)
+end
+
+---Returns the speed of the given token. See `Protocol.Command.encodeSpeed()`.
+---@param token string The token.
+---@return number?
+function Protocol.Command.decodeSpeed(token)
+    local speed = tonumber(token)
+    return speed == 1 and math.huge or speed
+end
+
+---Returns the token of what the next semaphore displays: its speed (see `Protocol.Command.encodeSpeed()`),
+---or the ID of the next semaphore, prefixed with `:` so that a numeric ID, like `:442`, is not taken for a speed.
+---@param next number|string The next speed, or the ID of the next semaphore.
+---@return string
+function Protocol.Command.encodeNext(next)
+    return type(next) == "string" and ":" .. next or Protocol.Command.encodeSpeed(next)
+end
+
+---Returns the next speed, or the ID of the next semaphore, of the given token. See `Protocol.Command.encodeNext()`.
+---A token which is not a number is taken for a semaphore ID even without the `:` prefix.
+---@param token string The token.
+---@return number|string
+function Protocol.Command.decodeNext(token)
+    local speed = Protocol.Command.decodeSpeed(token)
+    if speed then
+        return speed
+    end
+    return token:sub(1, 1) == ":" and token:sub(2) or token
+end
+
+---Returns the token of a switch position: `+` or `-`.
+---@param state boolean `true` for "+", `false` for "-".
+---@return string
+function Protocol.Command.encodeSwitchState(state)
+    return state and "+" or "-"
+end
+
+---Returns the switch position of the given token (`true` for "+"). See `Protocol.Command.encodeSwitchState()`.
+---@param token string The token.
+---@return boolean?
+function Protocol.Command.decodeSwitchState(token)
+    if token == "+" then
+        return true
+    elseif token == "-" then
+        return false
+    end
+end
+
+---Returns the token of a path mode: `t` for a train route, `s` for a shunting route.
+---@param mode PathMode The path mode.
+---@return string
+function Protocol.Command.encodePathMode(mode)
+    return PATH_MODE_TOKENS[mode]
+end
+
+---Returns the path mode of the given token. See `Protocol.Command.encodePathMode()`.
+---@param token string The token.
+---@return PathMode?
+function Protocol.Command.decodePathMode(token)
+    return PATH_MODES[token]
+end
+
+---Returns the token of a blockade direction: `p` - forward, `n` - backward, `x` - off.
+---@param direction BlockadeDirection? The direction. No direction means off.
+---@return string
+function Protocol.Command.encodeBlockadeDirection(direction)
+    return BLOCKADE_DIRECTION_TOKENS[direction] or "x"
+end
+
+---Returns the blockade direction of the given token. See `Protocol.Command.encodeBlockadeDirection()`.
+---@param token string The token.
+---@return BlockadeDirection?
+function Protocol.Command.decodeBlockadeDirection(token)
+    return BLOCKADE_DIRECTIONS[token]
 end
 
 return Protocol
