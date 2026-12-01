@@ -26,6 +26,16 @@ local Timetable = Class:derive("Timetable")
 -- TODO: Add station type
 -- TODO: Add station description
 
+---The priority of each train category: 3 for express and long-distance trains, 2 for regional trains.
+local CATEGORY_PRIORITIES = {
+    EIC = 3, EIP = 3, EC = 3, EN = 3, IC = 3, TLK = 3, MP = 3, EX = 3,
+    R = 2, RE = 2, OS = 2, KD = 2, KS = 2, KM = 2, SKM = 2,
+}
+---The priority by the first letter of the train number, if its category is not known.
+local LETTER_PRIORITIES = {E = 3, M = 3, R = 2}
+---The maximum speeds of the trains which have no speed in their timetables, in km/h, by their priority.
+Timetable.DEFAULT_SPEEDS = {[1] = 80, [2] = 120, [3] = 160}
+
 ---Creates a new, empty Timetable.
 ---@param id string Timetable ID (train number).
 function Timetable:new(id)
@@ -162,6 +172,55 @@ function Timetable:getStopState(index)
         return entry and entry.arrivalAct and TimetableStopState.SERVED or TimetableStopState.SKIPPED
     end
     return TimetableStopState.PENDING
+end
+
+---Returns the priority of this train: the higher, the more important it is to let it go first.
+---It comes from the category of the train, or the first letter of its number if the category is not known:
+---3 for express and long-distance trains (`E`, `M`), 2 for regional trains (`R`), 1 for the other ones (e.g. freight trains, `T`).
+---@return integer
+function Timetable:getPriority()
+    local category = self.category and CATEGORY_PRIORITIES[self.category:upper()]
+    return category or LETTER_PRIORITIES[self.id:sub(1, 1):upper()] or 1
+end
+
+---Returns the maximum speed of this train in km/h: the last one given in this timetable up to the current station,
+---the first one given after it if there is none, or a default speed for its priority (see `Timetable.DEFAULT_SPEEDS`).
+---@return number
+function Timetable:getMaxSpeed()
+    local speed = nil
+    for i, entry in ipairs(self.stations) do
+        if entry.speed and (i <= self.currentStation or not speed) then
+            speed = entry.speed
+        end
+        if i >= self.currentStation and speed then
+            break
+        end
+    end
+    return speed or Timetable.DEFAULT_SPEEDS[self:getPriority()]
+end
+
+---Returns how many seconds this train needs to go the given distance at its maximum speed.
+---@param km number The distance, in kilometers.
+---@return number
+function Timetable:getRunningTime(km)
+    return km / self:getMaxSpeed() * 3600
+end
+
+---Returns how many seconds this train will stand at the given stations, by this timetable.
+---Only the stations it has not left yet count. At a station where it has arrived, only the time left to its departure counts.
+---The stop time is added together for all specified stations.
+---@param stations table<string, true> The station names.
+---@param now Time The current time.
+---@return number
+function Timetable:getStoppingTime(stations, now)
+    local total = 0
+    for i, entry in ipairs(self.stations) do
+        if stations[entry.name] and not entry.departureAct and entry.arrival and entry.departure then
+            local from = entry.arrivalAct and math.max(entry.arrival:getInt(), now:getInt()) or entry.arrival:getInt()
+            total = total + math.max(entry.departure:getInt() - from, 0)
+        end
+    end
+    return total
 end
 
 --######################################--
