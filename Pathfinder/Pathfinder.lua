@@ -32,11 +32,16 @@ function Pathfinder:new(start, target)
     -- Total cost is calculated like this: `total = base + heuristic`.
     -- `base` is the sum of the costs of all steps taken so far, each multiplied by the speed penalty for that step.
     -- Every step costs more than zero, so `base` strictly increases along any path.
-    ---@alias PathfinderEntry {cost: {base: number, heuristic: number, total: number}, explored: boolean, speed: integer, dirFrom: integer, prevDirFrom: integer?}
+    --
+    -- `order` is the number of the entry in the order the entries have been set. Of the entries with the same cost, the one set first
+    -- is explored first, so that the search does not depend on the order in which `pairs()` goes through the tiles, which changes from run to run.
+    ---@alias PathfinderEntry {cost: {base: number, heuristic: number, total: number}, explored: boolean, speed: integer, dirFrom: integer, prevDirFrom: integer?, order: integer?}
     ---@type table<Tile, table<integer, PathfinderEntry>>
     self.tiles = {}
     ---@type integer?
     self.targetDirFrom = nil -- Stores the direction the target tile has been entered from after pathfinding is complete.
+    ---The number of entries set so far, see `PathfinderEntry.order`.
+    self.entryCount = 0
 
     self:createInitialPossibility()
 end
@@ -75,8 +80,21 @@ end
 ---@param dirFrom integer The direction the tile has been entered from.
 ---@param entry PathfinderEntry The pathfinder entry to be saved.
 function Pathfinder:setEntry(tile, dirFrom, entry)
+    self.entryCount = self.entryCount + 1
+    entry.order = self.entryCount
     self.tiles[tile] = self.tiles[tile] or {}
     self.tiles[tile][dirFrom] = entry
+end
+
+---Returns whether the first entry goes before the second one: it costs less, or the same and has been set earlier.
+---@param a PathfinderEntry The first entry.
+---@param b PathfinderEntry The second entry.
+---@return boolean
+local function isBefore(a, b)
+    if a.cost.total ~= b.cost.total then
+        return a.cost.total < b.cost.total
+    end
+    return a.order < b.order
 end
 
 ---Returns the direction the specified tile has been entered from with the lowest total cost so far, or `nil` if this tile has not been reached at all.
@@ -86,7 +104,7 @@ end
 function Pathfinder:getBestDirFrom(tile)
     local bestDirFrom, bestEntry = nil, nil
     for dirFrom, entry in pairs(self.tiles[tile] or {}) do
-        if not bestEntry or entry.cost.total < bestEntry.cost.total then
+        if not bestEntry or isBefore(entry, bestEntry) then
             bestDirFrom, bestEntry = dirFrom, entry
         end
     end
@@ -215,7 +233,7 @@ function Pathfinder:getHeuristic(tile)
     return math.sqrt(dx * dx + dy * dy) * 2
 end
 
----Returns the next unexplored pair (tile, the direction it has been entered from) with the lowest cost.
+---Returns the next unexplored pair (tile, the direction it has been entered from) with the lowest cost, the one set first of equal ones.
 ---If there are no entries to explore left, returns `nil, nil`.
 ---@private
 ---@return Tile?, integer?
@@ -223,7 +241,7 @@ function Pathfinder:getNextUnexploredTile()
     local lowestTile, lowestDirFrom, lowestEntry = nil, nil, nil
     for tile, entries in pairs(self.tiles) do
         for dirFrom, entry in pairs(entries) do
-            if not entry.explored and (not lowestEntry or entry.cost.total < lowestEntry.cost.total) then
+            if not entry.explored and (not lowestEntry or isBefore(entry, lowestEntry)) then
                 lowestTile, lowestDirFrom, lowestEntry = tile, dirFrom, entry
             end
         end

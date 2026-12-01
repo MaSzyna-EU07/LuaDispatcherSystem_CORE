@@ -78,8 +78,9 @@ end
 ---Returns whether this Itinerary can be dispatched.
 ---@return boolean
 function Itinerary:canBeDispatched()
-    -- All tracks must be clear.
-    for trackID, _ in pairs(self.tracks) do
+    -- All tracks must be clear. They are checked in the order of the path, and the switches in the order of their IDs,
+    -- so that the same problem is reported each time.
+    for i, trackID in ipairs(self.trackList) do
         local track = _Obj:getTrack(trackID)
         -- Ms2 allows tracks to be occupied, but any reserved track will fail the check no matter what.
         if track and ((track.occupied and self.speed ~= Speed.MS2) or track.reserved) then
@@ -92,7 +93,8 @@ function Itinerary:canBeDispatched()
     end
     -- We cannot switch a switch when a train is under it.
     -- This only really matters for shunting, but absolutely shouldn't be neglected.
-    for switchID, trackID in pairs(self.switchesToTracks) do
+    for i, switchID in ipairs(_Utils.tableGetSortedKeys(self.switchesToTracks)) do
+        local trackID = self.switchesToTracks[switchID]
         local switch = _Obj:assertGetSwitch(switchID)
         -- A forced switch ("rozprucie") is out of service until it is unforced, so no signal may lead over it.
         if switch.forced then
@@ -128,9 +130,9 @@ function Itinerary:dispatch()
         track:reserve(semaphore, prev)
         prev = track
     end
-    -- Switch all switches.
-    for switch, state in pairs(self.switches) do
-        _Obj:assertGetSwitch(switch):setState(state)
+    -- Switch all switches, in the order of their IDs, so that the simulator gets the same events each time.
+    for i, switch in ipairs(_Utils.tableGetSortedKeys(self.switches)) do
+        _Obj:assertGetSwitch(switch):setState(self.switches[switch])
     end
     -- Dispatch the semaphore.
     semaphore:setW24(self.w24)
