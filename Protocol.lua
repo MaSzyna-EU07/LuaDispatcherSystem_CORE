@@ -1,0 +1,255 @@
+local Time = require("lua.core.Time")
+local Speed = require("lua.core.Enums.Speed")
+
+---The binary protocol in which the server writes what happens in the simulation to its log file (`.dsl`), and the client reads it.
+---
+---A log file starts with `Protocol.HEADER` and the four bytes of `Protocol.VERSION`. Then the messages follow, each one
+---being an opcode (`Protocol.Op`) and its parameters. The messages do not carry their length, so both sides must agree on
+---the parameters of each opcode exactly. Integers are big-endian. Object IDs take 2 bytes, and 0 means no object.
+---Texts end with a `0x00` byte. Times take 3 bytes (see `Protocol.encodeTime()`).
+---
+---This module holds the constants and the encoding of the values, so that the server and the client cannot drift apart.
+---Writing and reading the messages stays with each of them.
+local Protocol = {}
+
+---The first four bytes of each log file.
+Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
+
+---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
+---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
+---Bump the minor version when the meaning of a message changes or a message is added.
+Protocol.VERSION = {5, 3, 0, 0xFF}
+
+---The opcodes of the messages.
+---@enum ProtocolOp
+Protocol.Op = {
+    PRINT = 0x01,
+    NOTIFY = 0x02,
+    HIGHLIGHT_TILE = 0x03,
+    SET_TRACK = 0x12,
+    SET_SWITCH = 0x13,
+    SET_SEMAPHORE = 0x14,
+    SET_BLOCKADE = 0x15,
+    SET_TRACK_RESERVATION = 0x21,
+    INC_TRACK_VEHICLE = 0x24,
+    DEC_TRACK_VEHICLE = 0x25,
+    SET_TIMETABLE = 0x30,
+    SET_TIMETABLE_STOP = 0x31,
+    SET_TIMETABLE_STOP_PROGRESS = 0x32,
+    SET_TIMETABLE_CURRENT_STOP = 0x33,
+    SET_VEHICLE_TIMETABLE = 0x34,
+    INIT_SCHEMATIC = 0xF0,
+    INIT_TRACK = 0xF2,
+    INIT_SWITCH = 0xF3,
+    INIT_SEMAPHORE = 0xF4,
+    INIT_BLOCKADE = 0xF5,
+    INIT_VEHICLE = 0xF6,
+    INIT_TIMETABLE = 0xF7,
+    NEXT_TICK = 0xFF,
+}
+
+---The byte of each semaphore image. Some images share a byte, as they look the same.
+---@type table<string, integer>
+Protocol.IMAGES = {
+    uszk = 0x00, ciemny = 0x00,
+    s1 = 0x01, s2 = 0x02, s3 = 0x03, s4 = 0x04, s5 = 0x05, s6 = 0x06, s7 = 0x07, s8 = 0x08, s9 = 0x09, s10 = 0x0A, s11 = 0x0B, s12 = 0x0C, s13 = 0x0D,
+    os1 = 0x05, os2 = 0x02, os3 = 0x03, os4 = 0x04,
+    s1a = 0x21, s10a = 0x2A, s11a = 0x2B, s12a = 0x2C, s13a = 0x2D,
+    sr1 = 0x41, sr2 = 0x42, sr3 = 0x43,
+    ms1 = 0x80, ms2 = 0x81,
+    sz = 0xFF, sz1 = 0xFF,
+}
+
+---The image of each byte. Where images share a byte, this is the one they all look like.
+---@type table<integer, string>
+Protocol.IMAGE_NAMES = {
+    [0x00] = "uszk",
+    [0x01] = "s1", [0x02] = "s2", [0x03] = "s3", [0x04] = "s4", [0x05] = "s5", [0x06] = "s6", [0x07] = "s7",
+    [0x08] = "s8", [0x09] = "s9", [0x0A] = "s10", [0x0B] = "s11", [0x0C] = "s12", [0x0D] = "s13",
+    [0x21] = "s1a", [0x2A] = "s10a", [0x2B] = "s11a", [0x2C] = "s12a", [0x2D] = "s13a",
+    [0x41] = "sr1", [0x42] = "sr2", [0x43] = "sr3",
+    [0x80] = "ms1", [0x81] = "ms2",
+    [0xFF] = "sz",
+}
+
+---The number sent instead of a time when there is none.
+Protocol.NO_TIME = 0xFFFFFF
+
+local SPEED_DIM = 0xFD
+local SPEED_VMAX = 0xFE
+local SPEED_NONE = 0xFF
+
+---Returns whether the given bit of the given byte is set.
+---@param byte integer The byte.
+---@param n integer The bit, from 1 (the lowest).
+---@return boolean
+local function getBit(byte, n)
+    return math.floor(byte / 2 ^ (n - 1)) % 2 == 1
+end
+
+---Returns whether a reader of this version can read the files of the given version.
+---Files of another major version or of a newer minor version may contain messages which this reader does not know,
+---and as the messages do not carry their length, these cannot be skipped.
+---@param version integer[] The version read from the file: major, minor, and the rest.
+---@return boolean
+function Protocol.canRead(version)
+    return version[1] == Protocol.VERSION[1] and version[2] <= Protocol.VERSION[2]
+end
+
+---Returns whether the given version is older than the given major and minor version.
+---@param version integer[] The version read from the file: major, minor, and the rest.
+---@param major integer The major version.
+---@param minor integer The minor version.
+---@return boolean
+function Protocol.isOlderThan(version, major, minor)
+    return version[1] < major or (version[1] == major and version[2] < minor)
+end
+
+---Returns the given non-negative integer as the given number of bytes, the highest first.
+---@param n integer The integer.
+---@param count integer The number of bytes.
+---@return integer[]
+function Protocol.intToBytes(n, count)
+    local bytes = {}
+    for i = count, 1, -1 do
+        bytes[i] = n % 256
+        n = math.floor(n / 256)
+    end
+    return bytes
+end
+
+---Returns the number sent for the given time: the seconds since 00:00 of day 0, with the fractions dropped.
+---Returns `Protocol.NO_TIME` for no time, and also for a time which does not fit (before day 0 or after about 194 days),
+---in which case the second value is `true`.
+---@param time Time? The time.
+---@return integer, boolean?
+function Protocol.encodeTime(time)
+    if not time then
+        return Protocol.NO_TIME
+    end
+    local n = math.floor(time:getInt())
+    if n < 0 or n >= Protocol.NO_TIME then
+        return Protocol.NO_TIME, true
+    end
+    return n
+end
+
+---Returns the time of the given number, or `nil` if it is `Protocol.NO_TIME`. See `Protocol.encodeTime()`.
+---@param n integer The number.
+---@return Time?
+function Protocol.decodeTime(n)
+    -- `Time` normalizes the seconds into days, hours, minutes and seconds.
+    return n ~= Protocol.NO_TIME and Time({s = n}) or nil
+end
+
+---Returns the byte of a speed. Since protocol 5.3, the speed and the next speed of a semaphore are encoded the same way:
+--- - `0x00` - stop, `0x05`-`0x08` - Ms1, Ms2, Sz, S1a, `10`-`250` - the speed in km/h,
+--- - `0xFD` - dimmed (`Speed.DIM`), `0xFE` - Vmax (`math.huge`), `0xFF` - none.
+---@param speed integer? The speed.
+---@return integer
+function Protocol.encodeSpeed(speed)
+    if speed == nil then
+        return SPEED_NONE
+    elseif speed == math.huge then
+        return SPEED_VMAX
+    elseif speed == Speed.DIM then
+        return SPEED_DIM
+    end
+    assert(speed >= 0 and speed <= 250, "Speed out of range: " .. tostring(speed))
+    return speed
+end
+
+---Returns the speed of the given byte: `math.huge` for Vmax, `Speed.DIM` for a dimmed semaphore, or `nil` for none.
+---See `Protocol.encodeSpeed()`. Before protocol 5.3, Vmax was `0x01` as the speed and `0xFF` as the next speed,
+---and `0xFF` was also the dimmed speed. As the next speed, `0xFF` could also mean a dimmed semaphore or none,
+---which cannot be told apart, so it is taken as Vmax.
+---@param byte integer The byte.
+---@param isNext boolean Whether this is the next speed.
+---@param version integer[] The version of the file.
+---@return integer?
+function Protocol.decodeSpeed(byte, isNext, version)
+    if Protocol.isOlderThan(version, 5, 3) then
+        if byte == 0xFF then
+            return isNext and math.huge or Speed.DIM
+        elseif byte == 0x01 and not isNext then
+            return math.huge
+        end
+        return byte
+    end
+    if byte == SPEED_NONE then
+        return nil
+    elseif byte == SPEED_VMAX then
+        return math.huge
+    elseif byte == SPEED_DIM then
+        return Speed.DIM
+    end
+    return byte
+end
+
+---Returns the byte of the state of a track: bit 1 - occupied, bit 2 - reserved.
+---@param occupied boolean Whether the track is occupied.
+---@param reserved boolean Whether the track is reserved.
+---@return integer
+function Protocol.encodeTrackState(occupied, reserved)
+    return (occupied and 1 or 0) + (reserved and 2 or 0)
+end
+
+---Returns whether the track is occupied and whether it is reserved, from the byte of its state. See `Protocol.encodeTrackState()`.
+---@param byte integer The byte.
+---@return boolean, boolean
+function Protocol.decodeTrackState(byte)
+    return getBit(byte, 1), getBit(byte, 2)
+end
+
+---Returns the byte of the state of a switch: bit 1 - the "+" position, bit 5 - forced ("rozprucie").
+---Before protocol 5.2, bit 1 was set for the "-" position.
+---@param state boolean `true` for "+", `false` for "-".
+---@param forced boolean Whether the switch is forced.
+---@return integer
+function Protocol.encodeSwitchState(state, forced)
+    return (state and 1 or 0) + (forced and 16 or 0)
+end
+
+---Returns the position of the switch (`true` for "+") and whether it is forced, from the byte of its state.
+---See `Protocol.encodeSwitchState()`.
+---@param byte integer The byte.
+---@param version integer[] The version of the file.
+---@return boolean, boolean
+function Protocol.decodeSwitchState(byte, version)
+    local state = getBit(byte, 1)
+    if Protocol.isOlderThan(version, 5, 2) then
+        state = not state
+    end
+    return state, getBit(byte, 5)
+end
+
+---Returns the byte of a small number which may be absent, such as the speed or the number of tracks of a timetable stop:
+---`0` if it is absent, and at most `255`.
+---@param n integer? The number.
+---@return integer
+function Protocol.encodeOptionalByte(n)
+    return n and math.min(n, 255) or 0
+end
+
+---Returns the number of the given byte, or `nil` if it is `0`. See `Protocol.encodeOptionalByte()`.
+---@param byte integer The byte.
+---@return integer?
+function Protocol.decodeOptionalByte(byte)
+    return byte ~= 0 and byte or nil
+end
+
+---Returns the text sent for a text which may be absent: an empty text if it is absent.
+---@param text string? The text.
+---@return string
+function Protocol.encodeOptionalText(text)
+    return text or ""
+end
+
+---Returns the given text, or `nil` if it is empty. See `Protocol.encodeOptionalText()`.
+---@param text string The text.
+---@return string?
+function Protocol.decodeOptionalText(text)
+    return text ~= "" and text or nil
+end
+
+return Protocol
