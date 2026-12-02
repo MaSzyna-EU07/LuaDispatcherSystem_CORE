@@ -8,6 +8,25 @@ local Severity = require("lua.core.Utils.LogSeverity")
 ---@overload fun(start: Tile, direction: integer): TrackFollower
 local TrackFollower = Class:derive("TrackFollower")
 
+---The problems in the tiles which have been reported, as `reported[tile][key] = true`, so that a scan going through the same place
+---again and again (e.g. on each tick) does not report it each time. The keys are weak: the tiles are created again when their schematic
+---is reloaded, so a problem which is still there after a reload is reported again.
+---@type table<Tile, table<string, true>>
+local reported = setmetatable({}, {__mode = "k"})
+
+---Writes the given text to the log as a failure, unless it has been written for the given tile and key already.
+---@param tile Tile The tile the problem is in.
+---@param key string What the problem is, to tell the problems of one tile apart.
+---@param text string The text.
+local function reportOnce(tile, key, text)
+    reported[tile] = reported[tile] or {}
+    if reported[tile][key] then
+        return
+    end
+    reported[tile][key] = true
+    _Log.write(text .. " (reported once)", Severity.FAIL)
+end
+
 ---Creates a Track Follower.
 ---@param start Tile The tile this Track Follower starts on.
 ---@param direction integer The direction this Track Follower will go towards. Actually can be the inverse of the source direction.
@@ -78,14 +97,14 @@ function TrackFollower:step()
     if self.tile:isExitPoint() and self.tile:getWarpExitDirection() ~= self.direction then
         local destination = self.tile:getWarpDestination()
         if not destination then
-            _Log.write("Warp destination not found (dir=" .. self.direction .. ")", Severity.FAIL)
+            reportOnce(self.tile, "warp", string.format("Warp destination not found at %s (dir=%s)", self.tile:getLocation(), self.direction))
             -- Tile does not lead to a valid destination. End the scan here.
             return false
         end
         -- The exit can be anywhere on the new schematic, and at any angle too!
         local dir = destination:getWarpExitDirection()
         if not dir then
-            _Log.write(string.format("No direction to go towards - probably an improperly set exit tile at %s", destination:getLocation()), Severity.FAIL)
+            reportOnce(destination, "exit", string.format("No direction to go towards - probably an improperly set exit tile at %s", destination:getLocation()))
             return false
         end
         self.tile = destination
@@ -110,7 +129,7 @@ function TrackFollower:step()
     local nextTile = self.tile:getNeighbor(self.direction)
     if not nextTile then
         -- We've reached the edge of the schematic. Dead end.
-        _Log.write("No nextTile (dir=" .. self.direction .. ")", Severity.FAIL)
+        reportOnce(self.tile, "edge" .. self.direction, string.format("No nextTile at %s (dir=%s)", self.tile:getLocation(), self.direction))
         return false
     end
     self.tile = nextTile
