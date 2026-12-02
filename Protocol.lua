@@ -320,7 +320,10 @@ end
 ---@param next number|string The next speed, or the ID of the next semaphore.
 ---@return string
 function Protocol.Command.encodeNext(next)
-    return type(next) == "string" and ":" .. next or Protocol.Command.encodeSpeed(next)
+    if type(next) == "string" then
+        return ":" .. next
+    end
+    return Protocol.Command.encodeSpeed(next)
 end
 
 ---Returns the next speed, or the ID of the next semaphore, of the given token. See `Protocol.Command.encodeNext()`.

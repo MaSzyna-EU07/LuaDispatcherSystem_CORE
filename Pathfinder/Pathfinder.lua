@@ -136,7 +136,7 @@ end
 function Pathfinder:findPathStep()
     -- Find the unexplored tile with the lowest cost and explore it.
     local tile, dirFrom = self:getNextUnexploredTile()
-    if not tile then
+    if not tile or not dirFrom then
         return false
     end
     self:exploreTile(tile, dirFrom)

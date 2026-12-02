@@ -321,7 +321,7 @@ function utf8.force( str )
 
 		if not seqStartPos then
 
-			table.insert( buf, char( 0xFFFD ) )
+			table.insert( buf, utf8.char( 0xFFFD ) )
 			curPos = curPos + 1
 
 		else

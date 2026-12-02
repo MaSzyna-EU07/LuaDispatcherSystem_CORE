@@ -10,6 +10,9 @@ local json = require("lua.core.json")
 
 local utils = {}
 
+---Where the directory of the program is mounted when it is fused (see `utils.getDirListing()`): the root, so that the paths stay the same.
+_FSPrefix = ""
+
 ---@alias Shortcut {key: string, shift: boolean?, ctrl: boolean?}
 ---@alias RawColor [number, number, number]
 
