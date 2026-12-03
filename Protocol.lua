@@ -12,6 +12,13 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---the parameters of each opcode exactly. Integers are big-endian. Object IDs take 2 bytes, and 0 means no object.
 ---Texts end with a `0x00` byte. Times take 3 bytes (see `Protocol.encodeTime()`).
 ---
+---Since protocol 5.4, the log file also holds what the server has got from the simulator (the inputs), so that a session
+---can be replayed outside the simulator: the events which have called the server (`SIM_EVENT`), what the server has asked
+---the simulator (`SIM_VEHICLE_NAME`, `SIM_MEMCELL_VALUE`, `SIM_EVENT_EXISTS`, each written when the answer changes), the commands
+---(`CLIENT_COMMAND`) and the random seed (`SET_RANDOM_SEED`). What the server has told the simulator (`DISPATCH_SIM_EVENT`, `SEND_VEHICLE_COMMAND`, `UPDATE_SIM_MEMCELL`,
+---`SPAWN_TRAINSET`) is written too. An event created by the code of the scenery, not of the server, is marked as such (`fromScenery`),
+---as is that code going on after it has started the server (`SCENERY_SCRIPT_RESUMED`): what happens there is not the work of the server.
+---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
 ---
@@ -25,7 +32,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 3, 0, 0xFF}
+Protocol.VERSION = {5, 4, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -33,6 +40,8 @@ Protocol.Op = {
     PRINT = 0x01,
     NOTIFY = 0x02,
     HIGHLIGHT_TILE = 0x03,
+    SET_RANDOM_SEED = 0x04,
+    SET_SIM_TIME = 0x05,
     SET_TRACK = 0x12,
     SET_SWITCH = 0x13,
     SET_SEMAPHORE = 0x14,
@@ -45,6 +54,16 @@ Protocol.Op = {
     SET_TIMETABLE_STOP_PROGRESS = 0x32,
     SET_TIMETABLE_CURRENT_STOP = 0x33,
     SET_VEHICLE_TIMETABLE = 0x34,
+    SIM_EVENT = 0x40,
+    SCENERY_SCRIPT_RESUMED = 0x41,
+    CLIENT_COMMAND = 0x42,
+    SIM_VEHICLE_NAME = 0x43,
+    SIM_MEMCELL_VALUE = 0x44,
+    SIM_EVENT_EXISTS = 0x45,
+    DISPATCH_SIM_EVENT = 0x50,
+    SEND_VEHICLE_COMMAND = 0x51,
+    UPDATE_SIM_MEMCELL = 0x52,
+    SPAWN_TRAINSET = 0x53,
     INIT_SCHEMATIC = 0xF0,
     INIT_TRACK = 0xF2,
     INIT_SWITCH = 0xF3,
@@ -52,6 +71,7 @@ Protocol.Op = {
     INIT_BLOCKADE = 0xF5,
     INIT_VEHICLE = 0xF6,
     INIT_TIMETABLE = 0xF7,
+    INIT_SIM_EVENT = 0xF8,
     NEXT_TICK = 0xFF,
 }
 
@@ -266,6 +286,21 @@ end
 ---@return string?
 function Protocol.decodeOptionalText(text)
     return text ~= "" and text or nil
+end
+
+---Returns the text sent for a number which may be absent, e.g. a value of a memory cell: all its digits, so that it is read back
+---exactly, or an empty text if it is absent.
+---@param n number? The number.
+---@return string
+function Protocol.encodeOptionalNumber(n)
+    return n and string.format("%.17g", n) or ""
+end
+
+---Returns the number of the given text, or `nil` if it is empty. See `Protocol.encodeOptionalNumber()`.
+---@param text string The text.
+---@return number?
+function Protocol.decodeOptionalNumber(text)
+    return text ~= "" and tonumber(text) or nil
 end
 
 ---Returns the byte of the given notification color, see `Protocol.NOTIFICATION_COLORS`.
