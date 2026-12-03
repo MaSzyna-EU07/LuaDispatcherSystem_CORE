@@ -18,6 +18,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---(`CLIENT_COMMAND`) and the random seed (`SET_RANDOM_SEED`). What the server has told the simulator (`DISPATCH_SIM_EVENT`, `SEND_VEHICLE_COMMAND`, `UPDATE_SIM_MEMCELL`,
 ---`SPAWN_TRAINSET`) is written too. An event created by the code of the scenery, not of the server, is marked as such (`fromScenery`),
 ---as is that code going on after it has started the server (`SCENERY_SCRIPT_RESUMED`): what happens there is not the work of the server.
+---Since protocol 5.5, the end of handling each event is written too (`SIM_EVENT_END`): an event can be called while another one is handled,
+---e.g. the events of the tracks when the server spawns a trainset, so the events nest.
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -32,7 +34,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 4, 0, 0xFF}
+Protocol.VERSION = {5, 5, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -60,6 +62,7 @@ Protocol.Op = {
     SIM_VEHICLE_NAME = 0x43,
     SIM_MEMCELL_VALUE = 0x44,
     SIM_EVENT_EXISTS = 0x45,
+    SIM_EVENT_END = 0x46,
     DISPATCH_SIM_EVENT = 0x50,
     SEND_VEHICLE_COMMAND = 0x51,
     UPDATE_SIM_MEMCELL = 0x52,
