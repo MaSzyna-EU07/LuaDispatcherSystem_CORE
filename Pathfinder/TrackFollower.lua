@@ -42,12 +42,21 @@ function TrackFollower:new(start, direction)
     self.switchPolicy = TrackFollowerSwitchPolicy.NORMAL
     self.switchForceStop = false
     self.pathRecording = false
+    ---The generator the `RANDOM` switch policy picks the directions with, see `:setRandom()`.
+    ---@type Random?
+    self.random = nil
 end
 
 ---Sets the switch policy for this Track Follower.
 ---@param switchPolicy TrackFollowerSwitchPolicy The new policy to be obeyed.
 function TrackFollower:setSwitchPolicy(switchPolicy)
     self.switchPolicy = switchPolicy
+end
+
+---Sets the generator which the `RANDOM` switch policy picks the directions with. Needed for that policy.
+---@param random Random The generator, e.g. one derived for what the follower is used for (see `Random:derive()`).
+function TrackFollower:setRandom(random)
+    self.random = random
 end
 
 ---Sets whether going the wrong way compared to the current switch position should stop the follower.
@@ -113,7 +122,7 @@ function TrackFollower:step()
         -- Determine the next direction in a classic way. Remember to follow the policy!
         local dir
         if self.switchPolicy == TrackFollowerSwitchPolicy.RANDOM then
-            dir = _Utils.iTableGetRandomValue(self.tile:getPossibleTrackDirections(sourceDir))
+            dir = assert(self.random, "The RANDOM switch policy needs a generator, see TrackFollower:setRandom()"):pick(self.tile:getPossibleTrackDirections(sourceDir))
         elseif self.switchPolicy == TrackFollowerSwitchPolicy.PLUS then
             dir = self:getPlusDirection(sourceDir)
         else

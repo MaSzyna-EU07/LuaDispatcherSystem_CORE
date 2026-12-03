@@ -449,24 +449,6 @@ function utils.tableIsEmpty(t)
 	return true
 end
 
----Returns a random value from list `t` with equal probabilities.
----Returns `nil` if the list is empty.
----@generic T
----@param t T[] The table to be fetched a random element from.
----@return T?
-function utils.iTableGetRandomValue(t)
-	return t[math.random(#t)]
-end
-
----Shuffles the elements in the table `t`.
----@param t table The table to be shuffled.
-function utils.tableShuffle(t)
-	for i = #t, 2, -1 do
-		local j = math.random(1, i)
-		t[i], t[j] = t[j], t[i]
-	end
-end
-
 ---Returns true if all values of keys in table `t` match values of keys in table `e`.
 ---@param t table The table to be checked against.
 ---@param e table The table specifying the requirements for table `t` to pass.
@@ -838,24 +820,6 @@ end
 --####################################--
 ---------------- M A T H ---------------
 --####################################--
-
----Returns an index of the provided weight list, randomly picked from that list.
----For example, providing `{1, 2, 3}` will return `1` 1/6 of the time, `2` 2/6 of the time and `3` 3/6 of the time.
----@param weights table A list of integers, which depict the weights.
----@return integer
-function utils.weightedRandom(weights)
-	local t = 0
-	for i, w in ipairs(weights) do
-		t = t + w
-	end
-	local rnd = math.random(t) -- from 1 to t, inclusive, integer!!
-	local i = 1
-	while rnd > weights[i] do
-		rnd = rnd - weights[i]
-		i = i + 1
-	end
-	return i
-end
 
 ---Separates thousands, millions, billions, etc. of a number with commas.
 ---@param n number The number to be formatted.
