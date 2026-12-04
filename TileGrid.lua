@@ -1,7 +1,7 @@
 local Class = require("lua.core.class")
 local Tile = require("lua.core.Tile")
 
----A grid of tiles, which a schematic is made of: the `Schematic` of the server and the one of the client derive from it.
+---A grid of tiles, which a schematic is made of: `Schematic` derives from it.
 ---The tiles are kept column by column (`tiles[x][y]`), both coordinates counted from 1. A side which derives from it provides
 ---`findSchematic()` and `getExitTile()`, through which the shared `Tile` code resolves the warps.
 ---@class TileGrid : Class
@@ -24,6 +24,9 @@ function TileGrid:fill()
 	for x = 1, self.w do
 		self.tiles[x] = {}
 		for y = 1, self.h do
+			-- A tile takes the `Schematic` it is on, so that the code of each side reaches the fields of its own schematic through it
+			-- (e.g. `tile.schematic.index` on the server). LuaLS does not take a `TileGrid` for a `Schematic`, which derives from it,
+			-- hence the cast; it holds, as only `Schematic` creates its tiles. It only tells LuaLS the type and changes nothing when it runs.
 			self.tiles[x][y] = Tile(self --[[@as Schematic]], x, y)
 		end
 	end
@@ -122,6 +125,7 @@ function TileGrid:deserialize(t)
 	for x = 1, self.w do
 		self.tiles[x] = {}
 		for y = 1, self.h do
+			-- See `:fill()` for the cast.
 			local tile = Tile(self --[[@as Schematic]], x, y)
 			tile:deserialize(t.tiles[tostring(x) .. "," .. tostring(y)])
 			self.tiles[x][y] = tile

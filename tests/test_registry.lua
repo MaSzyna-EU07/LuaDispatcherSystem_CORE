@@ -17,6 +17,7 @@ T.test("the IDs of a case-insensitive kind match in any case, and are listed in 
 	local a, b = registry:set("Eb_It2", {}), registry:set("Ab_1", {})
 	assert(registry:get("eb_it2") == a and registry:get("EB_IT2") == a and registry:assertGet("AB_1") == b)
 	assert(table.concat(registry:getList(), " ") == "ab_1 eb_it2", table.concat(registry:getList(), " "))
+	assert(registry:getItems().eb_it2 == a and registry:getItems().ab_1 == b, "the objects are kept under the IDs in lowercase")
 	local replacement = registry:set("EB_IT2", {})
 	assert(registry:get("Eb_It2") == replacement and #registry:getList() == 2, "the object is replaced, whatever the case of its ID")
 end)

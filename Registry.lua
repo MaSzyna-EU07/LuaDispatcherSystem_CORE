@@ -4,7 +4,8 @@ local Class = require("lua.core.class")
 ---and its typed functions (e.g. `_Obj:getTrack()`) pass through to it.
 ---The IDs of some kinds are case-insensitive (the tracks, the switches, the semaphores, as the simulator names its events in lowercase):
 ---they are kept in lowercase, and the list of the IDs gives them so.
----@class Registry : Class
+---The kind of the objects is the parameter of the class: a field holding the tracks is a `Registry<Track>`, so that `:get()` gives a `Track?`.
+---@class Registry<T> : Class
 ---@overload fun(kind: string, lowercase: boolean?): Registry
 local Registry = Class:derive("Registry")
 
@@ -15,7 +16,7 @@ function Registry:new(kind, lowercase)
 	self.kind = kind
 	self.lowercase = lowercase
 	---The objects, keyed by their IDs, in lowercase for a case-insensitive kind.
-	---@type table<string, any>
+	---@type table<string, T>
 	self.items = {}
 end
 
@@ -28,7 +29,6 @@ function Registry:getKey(id)
 end
 
 ---Puts the given object into this collection under the given ID, replacing the one there, and returns it.
----@generic T
 ---@param id string The ID.
 ---@param item T The object.
 ---@return T
@@ -44,19 +44,26 @@ function Registry:remove(id)
 end
 
 ---Returns the object of the given ID, or `nil` if there is none or no ID is given.
----@param id string? The ID.
----@return any
+---The ID is `string|nil` rather than `string?`, which LuaLS takes for `string` in a generic class.
+---@param id string|nil The ID.
+---@return T?
 function Registry:get(id)
 	return id and self.items[self:getKey(id)]
 end
 
 ---Returns the object of the given ID, or throws an error if there is none.
----@param id string? The ID.
----@return any
+---@param id string|nil The ID, see `:get()`.
+---@return T
 function Registry:assertGet(id)
 	local item = self:get(id)
 	assert(item ~= nil, string.format("Tried to access a nonexistent %s: %s", self.kind, tostring(id)))
 	return item
+end
+
+---Returns the objects of this collection, keyed by their IDs (in lowercase for a case-insensitive kind), to go through them in no order.
+---@return table<string, T>
+function Registry:getItems()
+	return self.items
 end
 
 ---Returns the IDs of the objects in this collection, sorted alphabetically: in lowercase for a case-insensitive kind.
