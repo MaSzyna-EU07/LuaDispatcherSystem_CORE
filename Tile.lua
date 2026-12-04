@@ -541,8 +541,8 @@ function Tile:sendSwitchUnforce()
 end
 
 ---Sends a command to the server to set the speeds on this tile's semaphore.
----@param this Speed The current speed to be displayed.
----@param next Speed|string? The next speed or the next semaphore ID to be displayed.
+---@param this Speed|number The current speed to be displayed, in km/h, or one of `Speed`.
+---@param next Speed|number|string? The next speed, in km/h or one of `Speed`, or the next semaphore ID to be displayed.
 ---@param extras "w24"? An additional token to be sent, for example to show W24.
 function Tile:sendSemaphoreState(this, next, extras)
 	if self.semaphoreID then

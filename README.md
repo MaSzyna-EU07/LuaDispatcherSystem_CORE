@@ -21,6 +21,8 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `Pathfinder/` | Route search on a schematic and the itineraries it produces |
 | `Heap.lua` | A binary heap (priority queue), used by the pathfinder |
 | `Protocol.lua` | The protocols between the server and the client: the binary log file (header, version, opcodes, the encoding of the values) and the tokens of the text commands |
+| `Testing/` | The test cases and their summary (`Test.lua`), and the runner of the test files of a repository and of CORE (`Runner.lua`) |
+| `tests/` | The tests of the shared code, which both repositories run with their own (`luajit tests/run.lua`) |
 
 # How to use it
 
