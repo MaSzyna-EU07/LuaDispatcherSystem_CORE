@@ -22,6 +22,9 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---e.g. the events of the tracks when the server spawns a trainset, so the events nest.
 ---Since protocol 5.6, the project file is written each time the server loads it (`SIM_PROJECT_FILE`), as it can be changed and loaded again
 ---during a session, and it lives on after it.
+---Since protocol 5.7, the callbacks the code of the scenery has set (see `setCallback` in `lua/main.lua`) are written as the code of the scenery
+---(`SCENERY_CALLBACK` to `SCENERY_CALLBACK_END`), as they run while the server handles an event, and so are the files the server writes
+---for the simulator to read, e.g. the timetables (`WRITE_SIM_FILE`).
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -36,7 +39,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 6, 0, 0xFF}
+Protocol.VERSION = {5, 7, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -66,10 +69,13 @@ Protocol.Op = {
     SIM_EVENT_EXISTS = 0x45,
     SIM_EVENT_END = 0x46,
     SIM_PROJECT_FILE = 0x47,
+    SCENERY_CALLBACK = 0x48,
+    SCENERY_CALLBACK_END = 0x49,
     DISPATCH_SIM_EVENT = 0x50,
     SEND_VEHICLE_COMMAND = 0x51,
     UPDATE_SIM_MEMCELL = 0x52,
     SPAWN_TRAINSET = 0x53,
+    WRITE_SIM_FILE = 0x54,
     INIT_SCHEMATIC = 0xF0,
     INIT_TRACK = 0xF2,
     INIT_SWITCH = 0xF3,
