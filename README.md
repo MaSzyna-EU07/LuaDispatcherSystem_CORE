@@ -18,6 +18,7 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `Time.lua`, `Utils/TimeUtils.lua` | Time of day |
 | `Utils/DirUtils.lua` | The eight directions on a schematic |
 | `Tile.lua`, `TileDatabase.lua` | A schematic tile and the tile catalogue |
+| `Registry.lua` | A collection of the objects of one kind, keyed by their IDs, which `Objects` of each side keeps for each kind |
 | `TileGrid.lua` | The grid of tiles a schematic is made of: the server's `Schematic` and the client's `Station` derive from it |
 | `Pathfinder/` | Route search on a schematic and the itineraries it produces |
 | `Heap.lua` | A binary heap (priority queue), used by the pathfinder |
