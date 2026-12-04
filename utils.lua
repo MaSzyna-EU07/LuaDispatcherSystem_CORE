@@ -52,9 +52,17 @@ function utils.loadJson(path)
 	if not contents then
 		return nil
 	end
+	return utils.decodeJson(contents, path)
+end
+
+---Interprets the given text as JSON data. Errors out if it is not valid JSON.
+---@param contents string The text.
+---@param name string The name of where the text comes from, e.g. the path of its file, for the error messages.
+---@return table
+function utils.decodeJson(contents, name)
 	local success, data = pcall(function() return json.decode(contents) end)
-	assert(success, string.format("JSON error: %s: %s", path, data))
-	assert(data, string.format("Could not JSON-decode: %s, error in file contents", path))
+	assert(success, string.format("JSON error: %s: %s", name, data))
+	assert(data, string.format("Could not JSON-decode: %s, error in file contents", name))
 	return data
 end
 
