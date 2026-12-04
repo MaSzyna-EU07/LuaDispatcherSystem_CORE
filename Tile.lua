@@ -9,7 +9,7 @@ local Protocol = require("lua.core.Protocol")
 local Tile = Class:derive("Tile")
 
 ---Creates a new Tile.
----The schematic is a `TileGrid`: the server's `Schematic` or the client's `Station`, which provide `findSchematic()` and `getExitTile()`.
+---The schematic is a `TileGrid`: the `Schematic` of the server or the one of the client, which provide `findSchematic()` and `getExitTile()`.
 ---@param schematic Schematic The station schematic this Tile is a part of.
 ---@param x integer The X coordinate of this tile.
 ---@param y integer The Y coordinate of this tile.

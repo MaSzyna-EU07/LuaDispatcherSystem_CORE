@@ -1,7 +1,7 @@
 local Class = require("lua.core.class")
 local Tile = require("lua.core.Tile")
 
----A grid of tiles, which a schematic is made of: the server's `Schematic` and the client's `Station` derive from it.
+---A grid of tiles, which a schematic is made of: the `Schematic` of the server and the one of the client derive from it.
 ---The tiles are kept column by column (`tiles[x][y]`), both coordinates counted from 1. A side which derives from it provides
 ---`findSchematic()` and `getExitTile()`, through which the shared `Tile` code resolves the warps.
 ---@class TileGrid : Class

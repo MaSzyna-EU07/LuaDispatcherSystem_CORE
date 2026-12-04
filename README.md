@@ -19,7 +19,7 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `Utils/DirUtils.lua` | The eight directions on a schematic |
 | `Tile.lua`, `TileDatabase.lua` | A schematic tile and the tile catalogue |
 | `Registry.lua` | A collection of the objects of one kind, keyed by their IDs, which `Objects` of each side keeps for each kind |
-| `TileGrid.lua` | The grid of tiles a schematic is made of: the server's `Schematic` and the client's `Station` derive from it |
+| `TileGrid.lua` | The grid of tiles a schematic is made of: the `Schematic` of the server and the one of the client derive from it |
 | `Pathfinder/` | Route search on a schematic and the itineraries it produces |
 | `Heap.lua` | A binary heap (priority queue), used by the pathfinder |
 | `Protocol.lua` | The protocols between the server and the client: the binary log file (header, version, opcodes, the encoding of the values) and the tokens of the text commands |
@@ -50,7 +50,7 @@ The shared code does not load these itself. The server and the client each defin
 
 - Globals: `_Utils` (`utils.lua`), `_Dir` (`Utils/DirUtils.lua`), `_TileDB` (a `TileDatabase`), `_Log` with `write(text, severity, weight)`,
   `_Obj` (the track, switch and semaphore states) and `_Com` (communication with the other side).
-- The object that owns the tiles (the server's `Schematic`, the client's `Station`) derives from `TileGrid` and provides
+- The object that owns the tiles (the `Schematic` of each side) derives from `TileGrid` and provides
   `findSchematic(shortcut)` and `getExitTile(exitID)`.
 
 Some functions work on one side only, because they call something only that side has:
