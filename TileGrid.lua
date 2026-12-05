@@ -14,6 +14,10 @@ function TileGrid:new(shortcut)
 	self.name = ""
 	self.shortcut = shortcut
 	self.w, self.h = 25, 10
+	---The length of the line drawn on this schematic in kilometers, if it is given, e.g. for a line schematic with fewer block sections drawn
+	---than there are: the server measures the ways through the schematic by it instead of by the semaphores drawn.
+	---@type number?
+	self.length = nil
 	---@type Tile[][]
 	self.tiles = {}
 end
@@ -99,12 +103,13 @@ function TileGrid:getExitTile(exitID)
 	error(string.format("%s does not provide getExitTile()", self.type))
 end
 
----Serializes this grid to be saved to a file: its name, shortcut, size and tiles, keyed by `"x,y"`.
+---Serializes this grid to be saved to a file: its name, shortcut, length if given, size and tiles, keyed by `"x,y"`.
 ---@return table
 function TileGrid:serialize()
 	local t = {
 		name = self.name,
 		shortcut = self.shortcut,
+		length = self.length,
 		w = self.w,
 		h = self.h,
 		tiles = {}
@@ -115,11 +120,12 @@ function TileGrid:serialize()
 	return t
 end
 
----Restores this grid from the data saved to a file (see `:serialize()`): its name, size and tiles, replacing the ones it has.
+---Restores this grid from the data saved to a file (see `:serialize()`): its name, length, size and tiles, replacing the ones it has.
 ---The shortcut is not read: it names the schematic, which the server keeps under it, so a side which can change it (the editor) reads it itself.
 ---@param t table The saved data.
 function TileGrid:deserialize(t)
 	self.name = t.name
+	self.length = t.length
 	self.w, self.h = t.w, t.h
 	self.tiles = {}
 	for x = 1, self.w do

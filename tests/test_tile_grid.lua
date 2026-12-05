@@ -48,6 +48,19 @@ T.test("a grid is saved and restored with its tiles, and restoring does not chan
 	assert(tile and tile.id == "track-" and tile.trackID == "A" and tile.schematic == restored and tile.x == 2)
 end)
 
+T.test("the length of the line drawn on a grid is saved and restored only if it is given", function()
+	local grid = TileGrid("G")
+	grid.w, grid.h = 1, 1
+	grid:fill()
+	assert(grid:serialize().length == nil, "no length")
+	grid.length = 4.5
+	local restored = TileGrid("G")
+	restored:deserialize(grid:serialize())
+	assert(restored.length == 4.5)
+	restored:deserialize({w = 1, h = 1, tiles = {}})
+	assert(restored.length == nil, "a length from before is not kept")
+end)
+
 T.test("the warps need a side which provides findSchematic() and getExitTile()", function()
 	local grid = TileGrid("G")
 	assert(not pcall(grid.findSchematic, grid, "X") and not pcall(grid.getExitTile, grid, "E"))
