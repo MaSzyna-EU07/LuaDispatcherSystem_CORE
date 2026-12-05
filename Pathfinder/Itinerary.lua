@@ -23,6 +23,10 @@ function Itinerary:new()
     self.speed = nil
     ---@type boolean
     self.w24 = false
+    ---The tracks the route leads to out of the schematic, shown by the W26 sign: `true` for suburban ones, `false` for long-distance ones,
+    ---or `nil` if the route does not lead out of the schematic, see `Tile:leadsToSuburbanTracks()`.
+    ---@type boolean?
+    self.w26 = nil
     ---@type string|Speed
     self.next = nil
 end
@@ -67,6 +71,12 @@ end
 ---@param w24 boolean Whether the W24 signal should be displayed.
 function Itinerary:setW24(w24)
     self.w24 = w24
+end
+
+---Sets the tracks the route leads to out of the schematic, shown by the W26 sign, see `w26`.
+---@param w26 boolean? `true` for suburban tracks, `false` for long-distance ones, `nil` if the route does not lead out of the schematic.
+function Itinerary:setW26(w26)
+    self.w26 = w26
 end
 
 ---Sets the next semaphore or speed on this itinerary.
@@ -136,13 +146,14 @@ function Itinerary:dispatch()
     end
     -- Dispatch the semaphore.
     semaphore:setW24(self.w24)
+    semaphore:setW26(self.w26)
     semaphore:setSpeed(self.speed, _ResolveSemaphore(self.next))
 end
 
 ---Prints diagnostic information for this itinerary.
 function Itinerary:examine()
     _Log.write("Itinerary information:")
-    _Log.write(" - Semaphore: " .. self.semaphore .. " (speed: " .. tostring(self.speed) .. ", W24: " .. tostring(self.w24) .. ", next: " .. tostring(self.next) .. ")")
+    _Log.write(" - Semaphore: " .. self.semaphore .. " (speed: " .. tostring(self.speed) .. ", W24: " .. tostring(self.w24) .. ", W26: " .. tostring(self.w26) .. ", next: " .. tostring(self.next) .. ")")
     _Log.write(" - Tracks: " .. table.concat(_Utils.tableGetSortedKeys(self.tracks), ", "))
     _Log.write(" - Switches:")
     for i, switch in ipairs(_Utils.tableGetSortedKeys(self.switches)) do

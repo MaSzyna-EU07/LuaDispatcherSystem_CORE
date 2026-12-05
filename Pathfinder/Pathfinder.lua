@@ -405,6 +405,10 @@ function Pathfinder:getItineraries(path)
         if node.tile.targetW24 then
             itinerary:setW24(true)
         end
+        -- Check if we are leaving the schematic through an exit point, which tells the tracks for the W26 sign.
+        if node.tile.warpID and node.tile:isExitPoint() then
+            itinerary:setW26(node.tile:leadsToSuburbanTracks())
+        end
         -- First tile determines the semaphore.
         if boundary then
             itinerary:setSemaphore(assert(node.tile.semaphoreID, "Missing semaphore on starting tile!"))

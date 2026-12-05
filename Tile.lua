@@ -482,6 +482,17 @@ function Tile:getWarpDestination()
     return destination
 end
 
+---Returns whether this exit point leads to suburban tracks: it says so, or the exit point it leads to does (see `warpSuburban`),
+---so that marking either arrow of a link is enough.
+---@return boolean
+function Tile:leadsToSuburbanTracks()
+	if self.warpSuburban then
+		return true
+	end
+	local destination = self:getWarpDestination()
+	return destination ~= nil and destination.warpSuburban
+end
+
 ---Returns the direction the pathfinder should go in order to properly get out of the warp tile.
 ---Returns `nil` if there's no such direction or this is not a warp tile.
 ---@return integer?
