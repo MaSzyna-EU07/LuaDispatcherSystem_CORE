@@ -69,6 +69,7 @@ function Tile:new(schematic, x, y)
 	self.warpID = nil -- A unique ID of this exit point.
 	---@type string?
 	self.warpTargetID = nil -- The ID of the exit point on the target schematic this exit point leads to.
+	self.warpSuburban = false -- Whether this exit point leads to suburban tracks, which the regional trains take, instead of long-distance ones.
 	---@type string?
 	self.command = nil -- A command to be sent to the server when this tile is right clicked.
 end
@@ -630,6 +631,7 @@ function Tile:serialize()
 		warp = self.warp,
 		warpID = self.warpID,
 		warpTargetID = self.warpTargetID,
+		warpSuburban = self.warpSuburban or nil,
 		command = self.command
 	}
 	if not self.electrified then
@@ -680,6 +682,7 @@ function Tile:deserialize(t)
 	self.warp = t.warp
 	self.warpID = t.warpID
 	self.warpTargetID = t.warpTargetID
+	self.warpSuburban = t.warpSuburban == true
 	self.command = t.command
 end
 

@@ -183,6 +183,12 @@ function Timetable:getPriority()
     return category or LETTER_PRIORITIES[self.id:sub(1, 1):upper()] or 1
 end
 
+---Returns whether this train is a regional one (see `:getPriority()`), which takes the suburban tracks where there are any.
+---@return boolean
+function Timetable:isRegional()
+    return self:getPriority() == 2
+end
+
 ---Returns the maximum speed of this train in km/h: the last one given in this timetable up to the current station,
 ---the first one given after it if there is none, or a default speed for its priority (see `Timetable.DEFAULT_SPEEDS`).
 ---@return number
