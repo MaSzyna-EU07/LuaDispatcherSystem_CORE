@@ -25,6 +25,7 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---Since protocol 5.7, the callbacks the code of the scenery has set (see `setCallback` in `lua/main.lua`) are written as the code of the scenery
 ---(`SCENERY_CALLBACK` to `SCENERY_CALLBACK_END`), as they run while the server handles an event, and so are the files the server writes
 ---for the simulator to read, e.g. the timetables (`WRITE_SIM_FILE`).
+---Since protocol 5.8, the signs a semaphore shows besides its image, W24 and W26, are written (`SET_SEMAPHORE_SIGNS`) when they change.
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -39,7 +40,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 7, 0, 0xFF}
+Protocol.VERSION = {5, 8, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -53,6 +54,7 @@ Protocol.Op = {
     SET_SWITCH = 0x13,
     SET_SEMAPHORE = 0x14,
     SET_BLOCKADE = 0x15,
+    SET_SEMAPHORE_SIGNS = 0x16,
     SET_TRACK_RESERVATION = 0x21,
     INC_TRACK_VEHICLE = 0x24,
     DEC_TRACK_VEHICLE = 0x25,
@@ -269,6 +271,30 @@ function Protocol.decodeSwitchState(byte, version)
         state = not state
     end
     return state, getBit(byte, 5)
+end
+
+---Returns the byte of the signs a semaphore shows besides its image: bit 1 - W24, bits 2 and 3 - W26, `1` for the suburban tracks (`p`)
+---and `2` for the long-distance ones (`d`), `0` when it is off.
+---@param w24 boolean Whether the semaphore shows W24.
+---@param w26 boolean? The tracks W26 shows: `true` for the suburban ones, `false` for the long-distance ones, `nil` when it is off.
+---@return integer
+function Protocol.encodeSemaphoreSigns(w24, w26)
+    local w26Bits = w26 == nil and 0 or (w26 and 1 or 2)
+    return (w24 and 1 or 0) + w26Bits * 2
+end
+
+---Returns whether a semaphore shows W24, and the tracks its W26 shows, from the byte of its signs. See `Protocol.encodeSemaphoreSigns()`.
+---@param byte integer The byte.
+---@return boolean, boolean?
+function Protocol.decodeSemaphoreSigns(byte)
+    local w26Bits = math.floor(byte / 2) % 4
+    local w26 = nil
+    if w26Bits == 1 then
+        w26 = true
+    elseif w26Bits == 2 then
+        w26 = false
+    end
+    return getBit(byte, 1), w26
 end
 
 ---Returns the byte of a small number which may be absent, such as the speed or the number of tracks of a timetable stop:

@@ -78,6 +78,20 @@ T.test("optional values", function()
 	assert(Protocol.decodeOptionalText(Protocol.encodeOptionalText(nil)) == nil and Protocol.decodeOptionalText(Protocol.encodeOptionalText("1")) == "1")
 end)
 
+T.test("the signs of a semaphore are encoded in one byte and decoded back", function()
+	-- W26: off, the suburban tracks, the long-distance ones.
+	local w26Values = {{value = nil}, {value = true}, {value = false}}
+	for _, w24 in ipairs({false, true}) do
+		for _, w26 in ipairs(w26Values) do
+			local byte = Protocol.encodeSemaphoreSigns(w24, w26.value)
+			local decoded24, decoded26 = Protocol.decodeSemaphoreSigns(byte)
+			assert(decoded24 == w24 and decoded26 == w26.value, string.format("%s %s: %s", tostring(w24), tostring(w26.value), byte))
+		end
+	end
+	assert(Protocol.encodeSemaphoreSigns(false, nil) == 0 and Protocol.encodeSemaphoreSigns(true, nil) == 1)
+	assert(Protocol.encodeSemaphoreSigns(false, true) == 2 and Protocol.encodeSemaphoreSigns(false, false) == 4)
+end)
+
 T.test("the opcodes are all different", function()
 	local seen = {}
 	for name, op in pairs(Protocol.Op) do
