@@ -15,6 +15,7 @@ function Itinerary:new()
     self.trackList = {}
     ---@type table<string, boolean>
     self.switches = {}
+    ---The track of each switch, keyed by the switch IDs. A switch drawn without a track ID has none.
     ---@type table<string, string>
     self.switchesToTracks = {}
     ---@type string
@@ -43,7 +44,7 @@ end
 ---Adds a switch to this itinerary.
 ---@param name string The switch ID.
 ---@param state boolean `false` = "-", `true` = "+".
----@param track string The track ID associated with this switch.
+---@param track string? The track ID associated with this switch, `nil` for a switch drawn without one.
 function Itinerary:addSwitch(name, state, track)
     self.switches[name] = state
     self.switchesToTracks[name] = track
@@ -103,7 +104,8 @@ function Itinerary:canBeDispatched()
     end
     -- We cannot switch a switch when a train is under it.
     -- This only really matters for shunting, but absolutely shouldn't be neglected.
-    for i, switchID in ipairs(_Utils.tableGetSortedKeys(self.switchesToTracks)) do
+    -- All switches of the route are checked, also the ones drawn without a track ID: only their track cannot be checked.
+    for i, switchID in ipairs(_Utils.tableGetSortedKeys(self.switches)) do
         local trackID = self.switchesToTracks[switchID]
         local switch = _Obj:assertGetSwitch(switchID)
         -- A forced switch ("rozprucie") is out of service until it is unforced, so no signal may lead over it.
@@ -111,8 +113,8 @@ function Itinerary:canBeDispatched()
             _Log.write(string.format("Cannot dispatch itinerary from %s: switch %s is forced", self.semaphore, switchID))
             return false
         end
-        local track = _Obj:assertGetTrack(trackID)
-        if not track:isClear() and switch.state ~= self.switches[switchID] then
+        local track = trackID and _Obj:assertGetTrack(trackID)
+        if track and not track:isClear() and switch.state ~= self.switches[switchID] then
             _Log.write(string.format("Cannot dispatch itinerary from %s: switch %s cannot be freely switched", self.semaphore, switchID))
             return false
         end
@@ -157,7 +159,7 @@ function Itinerary:examine()
     _Log.write(" - Tracks: " .. table.concat(_Utils.tableGetSortedKeys(self.tracks), ", "))
     _Log.write(" - Switches:")
     for i, switch in ipairs(_Utils.tableGetSortedKeys(self.switches)) do
-        _Log.write("   - " .. switch .. (self.switches[switch] and "+" or "-") .. " => " .. self.switchesToTracks[switch])
+        _Log.write("   - " .. switch .. (self.switches[switch] and "+" or "-") .. " => " .. (self.switchesToTracks[switch] or "no track"))
     end
 end
 

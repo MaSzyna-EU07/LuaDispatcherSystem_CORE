@@ -48,7 +48,9 @@ function Pathfinder:new(start, target)
     -- `order` is the number of the entry in the order the entries have been set. Of the entries with the same cost, the one set first
     -- is explored first, so that the search does not depend on the order in which `pairs()` goes through the tiles, which changes from run to run.
     -- `tile` is the tile of the entry, so that the entry can be found again when it comes out of `open`.
-    ---@alias PathfinderEntry {cost: {base: number, heuristic: number, total: number}, explored: boolean, speed: integer, dirFrom: integer, prevDirFrom: integer?, order: integer?, tile: Tile?}
+    -- `w24` tells whether the last semaphore passed, whose signal the tile is under, can show the W24 sign (see `Tile.semaphoreNoW24`):
+    -- a tile which makes the semaphore show it (`Tile.targetW24`) can be entered only then.
+    ---@alias PathfinderEntry {cost: {base: number, heuristic: number, total: number}, explored: boolean, speed: integer, w24: boolean, dirFrom: integer, prevDirFrom: integer?, order: integer?, tile: Tile?}
     ---@type table<Tile, table<integer, PathfinderEntry>>
     self.tiles = {}
     ---@type integer?
@@ -127,7 +129,7 @@ function Pathfinder:createInitialPossibility()
     assert(_Utils.tableIsEmpty(self.tiles), "Attempted to create initial possibilities for a non-empty pathfinder!")
     local dir = assert(self.start:getSemaphoreDirection() or self.start:getWarpExitDirection(), string.format("First tile %s must be a semaphore or an exit! (if you're reading this that means it isn't lol)", self.start:getLocation()))
     local dirFrom = _Dir.invertDir(dir)
-    self:setEntry(self.start, dirFrom, {cost = {base = 0, heuristic = self:getHeuristic(self.start), total = self:getHeuristic(self.start)}, explored = false, speed = math.huge, dirFrom = dirFrom})
+    self:setEntry(self.start, dirFrom, {cost = {base = 0, heuristic = self:getHeuristic(self.start), total = self:getHeuristic(self.start)}, explored = false, speed = math.huge, w24 = not self.start.semaphoreNoW24, dirFrom = dirFrom})
 end
 
 ---Does a single step of the pathfinding procedure.
@@ -190,9 +192,16 @@ function Pathfinder:exploreTile(tile, dirFrom)
         local nextTile = tile:getNeighbor(direction)
         local nextDirFrom = _Dir.invertDir(direction)
         local existingEntry = self:getEntry(nextTile, nextDirFrom)
+        -- A semaphore of this direction starts the part of the route under its signal.
+        local boundary = nextTile and nextTile:isSemaphore() and nextTile:getSemaphoreDirection() == direction and (self.mode == PathMode.SHUNT or nextTile.semaphoreType ~= SemaphoreType.TM)
+        local w24 = entry.w24
+        if nextTile and boundary then
+            w24 = not nextTile.semaphoreNoW24
+        end
         -- Explored entries are final. Reopening one would change the parent of an entry which may already have descendants,
         -- and that can create a cycle in the chain which `:getPath()` follows.
-        if nextTile and not (existingEntry and existingEntry.explored) and self:canEnterTile(nextTile, tile) then
+        -- A tile which needs the W24 sign is not entered under the signal of a semaphore which has none.
+        if nextTile and not (existingEntry and existingEntry.explored) and (w24 or not nextTile.targetW24) and self:canEnterTile(nextTile, tile) then
             -- Check the maximum speed for the PREVIOUS tile, as we don't know where we'll go from the tile we are stepping on.
             -- A speed restriction stays in force until the next semaphore.
             local speed = math.min(entry.speed, tile:getSpeedForDirections(dirFrom, direction))
@@ -213,11 +222,12 @@ function Pathfinder:exploreTile(tile, dirFrom)
                 cost = {base = entry.cost.base + stepCost, heuristic = self:getHeuristic(nextTile), total = nil},
                 explored = false,
                 speed = speed,
+                w24 = w24,
                 dirFrom = nextDirFrom,
                 prevDirFrom = dirFrom
             }
             -- Also check if we will reset the maximum speed on this tile, if it's a new semaphore tile.
-            if nextTile:isSemaphore() and nextTile:getSemaphoreDirection() == direction and (self.mode == PathMode.SHUNT or nextTile.semaphoreType ~= SemaphoreType.TM) then
+            if boundary then
                 nextEntry.speed = math.huge
             end
             -- Calculate the total cost.
@@ -373,6 +383,8 @@ end
 function Pathfinder:getItineraries(path)
     ---@type Itinerary[]
     local itineraries = {}
+    -- Whether the semaphore of the current itinerary has no W24 sign.
+    local itinerarySemaphoreNoW24 = false
     -- Iterate through all tiles.
     for i, node in ipairs(path) do
         local boundary = node.tile:isSemaphore() and node.tile:getSemaphoreDirection() == node.dir2 and (self.mode == PathMode.SHUNT or node.tile.semaphoreType ~= SemaphoreType.TM)
@@ -383,6 +395,7 @@ function Pathfinder:getItineraries(path)
         -- Make a new itinerary if we have crossed an itinerary boundary (a semaphore).
         if boundary and i < #path then
             table.insert(itineraries, Itinerary())
+            itinerarySemaphoreNoW24 = node.tile.semaphoreNoW24
         end
         local itinerary = assert(itineraries[#itineraries], "First tile is not a valid tile for an itinerary! Must be a semaphore!")
         -- Determine which tracks should be reserved.
@@ -401,8 +414,9 @@ function Pathfinder:getItineraries(path)
                 _Log.write(string.format("WARNING: Tile at %s does not have a switch ID - switch skipped!", node.tile:getLocation()))
             end
         end
-        -- Check if we are going through a W24 tile.
-        if node.tile.targetW24 then
+        -- Check if we are going through a W24 tile, which the semaphore shows if it can: the path extended past the target may lead
+        -- to one under the signal of a semaphore which cannot, see `PathfinderEntry.w24`.
+        if node.tile.targetW24 and not itinerarySemaphoreNoW24 then
             itinerary:setW24(true)
         end
         -- Check if we are leaving the schematic through an exit point, which tells the tracks for the W26 sign.
