@@ -26,6 +26,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---(`SCENERY_CALLBACK` to `SCENERY_CALLBACK_END`), as they run while the server handles an event, and so are the files the server writes
 ---for the simulator to read, e.g. the timetables (`WRITE_SIM_FILE`).
 ---Since protocol 5.8, the signs a semaphore shows besides its image, W24 and W26, are written (`SET_SEMAPHORE_SIGNS`) when they change.
+---Since protocol 5.9, the name of a vehicle in the scenery, e.g. `754_028-9'17`, is written when the simulator first gives it (`SIM_VEHICLE_SCENERY_NAME`),
+---so that the client can show it instead of the ID of the vehicle. Only a simulator with `dynobj_getname` gives it.
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -40,7 +42,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 8, 0, 0xFF}
+Protocol.VERSION = {5, 9, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -73,6 +75,7 @@ Protocol.Op = {
     SIM_PROJECT_FILE = 0x47,
     SCENERY_CALLBACK = 0x48,
     SCENERY_CALLBACK_END = 0x49,
+    SIM_VEHICLE_SCENERY_NAME = 0x4A,
     DISPATCH_SIM_EVENT = 0x50,
     SEND_VEHICLE_COMMAND = 0x51,
     UPDATE_SIM_MEMCELL = 0x52,
