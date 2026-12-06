@@ -137,20 +137,6 @@ function Timetable:hasStation(station)
     return false
 end
 
----Returns the list of entries of this timetable with the specified station.
----There can be more than one, for example if the train turns around and goes through the station again.
----@param station string The station name.
----@return TimetableEntry[]
-function Timetable:getStationEntries(station)
-    local entries = {}
-    for i, entry in ipairs(self.stations) do
-        if entry.name == station then
-            table.insert(entries, entry)
-        end
-    end
-    return entries
-end
-
 ---Returns the state of the station with the given index, based on the actual times and the current station.
 ---@param index integer The station index, starting from 1.
 ---@return TimetableStopState

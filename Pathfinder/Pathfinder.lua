@@ -208,13 +208,8 @@ function Pathfinder:exploreTile(tile, dirFrom)
             if speed < entry.speed then
                 _Log.write(string.format("Tile %s reduces speed from %s to %s", tile:getLocation(), entry.speed, speed))
             end
-            -- Calculate the cost of this step.
-            local stepCost = 1
-            if nextTile:isDoubleSwitch() then
-                stepCost = 4
-            elseif nextTile:isSwitch() then
-                stepCost = 4
-            end
+            -- Calculate the cost of this step: a switch, also a double one, costs more than a plain track.
+            local stepCost = nextTile:isSwitch() and 4 or 1
             -- Penalize slow steps: the cost is multiplied by how many times slower than the train's maximum speed this step is.
             stepCost = stepCost * math.max(self.speed / speed, 1)
             -- For each neighbor tile that exists, make a new entry to fill stuff into.

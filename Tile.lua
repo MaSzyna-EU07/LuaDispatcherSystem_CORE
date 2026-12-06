@@ -362,13 +362,6 @@ function Tile:isSemaphoreStop()
 	return semaphore and semaphore:isStop()
 end
 
----Returns whether this tile's semaphore is currently not displaying anything, or `nil` if there's no semaphore.
----@return boolean?
-function Tile:isSemaphoreDim()
-	local semaphore = self:getSemaphore()
-	return semaphore and semaphore:isDim()
-end
-
 ---Returns whether any itinerary can ever be reserved by this semaphore.
 ---@return boolean
 function Tile:isSemaphoreControllable()
@@ -387,7 +380,7 @@ function Tile:getBlockade()
 	return self.blockadeID and _Obj:getBlockade(self.blockadeID)
 end
 
----Returns the current maximum speed on this Tile, or `nil` if there is no speed limit.
+---Returns the current maximum speed on this Tile, or `math.huge` if there is no speed limit.
 ---@return number
 function Tile:getSpeed()
 	local main = self:getSwitch()
@@ -396,7 +389,7 @@ function Tile:getSpeed()
 	return self:getSpeedForSwitchStates({[""] = main and main.state, ab = ab and ab.state, cd = cd and cd.state})
 end
 
----Returns the maximum speed on this Tile were the switches in the specified states, or `nil` if there is no speed limit.
+---Returns the maximum speed on this Tile were the switches in the specified states, or `math.huge` if there is no speed limit.
 ---@param states table<""|"ab"|"cd", boolean?>
 ---@return number
 function Tile:getSpeedForSwitchStates(states)
@@ -414,7 +407,7 @@ function Tile:getSpeedForSwitchStates(states)
 	return speed
 end
 
----Returns the maximum speed on this Tile when going from dir1 to dir2, or `nil` if no speed limit exists for that relation.
+---Returns the maximum speed on this Tile when going from dir1 to dir2, or `math.huge` if no speed limit exists for that relation.
 ---@param dir1 integer? First direction.
 ---@param dir2 integer? Second direction.
 ---@return number
@@ -432,18 +425,12 @@ function Tile:getSwitchStatesForDirections(dir1, dir2)
 	if not data.dirs then
 		return switchStates
 	end
-	if dir1 then
-		local dirData1 = data.dirs[dir1]
-		if dirData1 then
-			local state = (dirData1:sub(#dirData1) == "+") ~= self.switchFlip
-			switchStates[self:flipSwitchSuffix(dirData1:sub(1, dirData1:len() - 1))] = state
-		end
-	end
-	if dir2 then
-		local dirData2 = data.dirs[dir2]
-		if dirData2 then
-			local state = (dirData2:sub(#dirData2) == "+") ~= self.switchFlip
-			switchStates[self:flipSwitchSuffix(dirData2:sub(1, dirData2:len() - 1))] = state
+	-- Each direction entry is the switch suffix followed by its state, e.g. `"ab+"`.
+	local dirs = {dir1, dir2}
+	for i = 1, 2 do
+		local dirData = dirs[i] and data.dirs[dirs[i]]
+		if dirData then
+			switchStates[self:flipSwitchSuffix(dirData:sub(1, -2))] = (dirData:sub(-1) == "+") ~= self.switchFlip
 		end
 	end
 	return switchStates
