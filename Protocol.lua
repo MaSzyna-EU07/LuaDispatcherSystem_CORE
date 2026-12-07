@@ -36,6 +36,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---in their order, with its length, when they change (`SET_TRAIN_CONSIST`).
 ---Since protocol 5.12, the driver's cabs of each vehicle and the cab its driver sits in are written when they change (`SIM_VEHICLE_CABS`):
 ---the server changes the direction of a train only where a cab leads it, and the client shows them.
+---Since protocol 5.13, the isolated circuit past each end of a vehicle is written when it changes (`SIM_VEHICLE_NEXT_ISOLATED`): it tells
+---the direction of a train standing within one circuit.
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -50,7 +52,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 12, 0, 0xFF}
+Protocol.VERSION = {5, 13, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -88,6 +90,7 @@ Protocol.Op = {
     SIM_VEHICLE_DATA = 0x4B,
     SIM_VEHICLE_COUPLER = 0x4C,
     SIM_VEHICLE_CABS = 0x4D,
+    SIM_VEHICLE_NEXT_ISOLATED = 0x4E,
     DISPATCH_SIM_EVENT = 0x50,
     SEND_VEHICLE_COMMAND = 0x51,
     UPDATE_SIM_MEMCELL = 0x52,
