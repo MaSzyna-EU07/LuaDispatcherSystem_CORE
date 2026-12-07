@@ -145,4 +145,12 @@ T.test("the commands of a tile are built with the tokens", function()
 	end
 end)
 
+T.test("the vehicles of a consist are encoded in their order, with the ones turned the other way marked", function()
+	local vehicles = {{id = 3, reversed = false}, {id = 5, reversed = true}, {id = 7, reversed = false}}
+	assert(Protocol.encodeConsist(vehicles) == "3,-5,7")
+	local decoded = Protocol.decodeConsist("3,-5,7")
+	assert(#decoded == 3 and decoded[2].id == 5 and decoded[2].reversed and not decoded[1].reversed)
+	assert(Protocol.encodeConsist({}) == "" and #Protocol.decodeConsist("") == 0)
+end)
+
 T.finish()

@@ -30,6 +30,10 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---so that the client can show it instead of the ID of the vehicle. Only a simulator with `dynobj_getname` gives it.
 ---Since protocol 5.10, a timetable given to a vehicle as text, without a file, is written (`SEND_VEHICLE_TIMETABLE`): a simulator with
 ---`dynobj_settimetable` takes it so, in place of the file (`WRITE_SIM_FILE`) and the command `Timetable` (`SEND_VEHICLE_COMMAND`).
+---Since protocol 5.11, a simulator which tells the couplers of the vehicles, their lengths and their kinds of drive gives the server
+---the consists of the trains: the length and the kind of drive of each vehicle are written once (`SIM_VEHICLE_DATA`), what stands
+---at each end of a vehicle and what the coupling joins when it changes (`SIM_VEHICLE_COUPLER`), and the vehicles of each train
+---in their order, with its length, when they change (`SET_TRAIN_CONSIST`).
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -44,7 +48,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 10, 0, 0xFF}
+Protocol.VERSION = {5, 11, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -67,6 +71,7 @@ Protocol.Op = {
     SET_TIMETABLE_STOP_PROGRESS = 0x32,
     SET_TIMETABLE_CURRENT_STOP = 0x33,
     SET_VEHICLE_TIMETABLE = 0x34,
+    SET_TRAIN_CONSIST = 0x35,
     SIM_EVENT = 0x40,
     SCENERY_SCRIPT_RESUMED = 0x41,
     CLIENT_COMMAND = 0x42,
@@ -78,6 +83,8 @@ Protocol.Op = {
     SCENERY_CALLBACK = 0x48,
     SCENERY_CALLBACK_END = 0x49,
     SIM_VEHICLE_SCENERY_NAME = 0x4A,
+    SIM_VEHICLE_DATA = 0x4B,
+    SIM_VEHICLE_COUPLER = 0x4C,
     DISPATCH_SIM_EVENT = 0x50,
     SEND_VEHICLE_COMMAND = 0x51,
     UPDATE_SIM_MEMCELL = 0x52,
@@ -277,6 +284,36 @@ function Protocol.decodeSwitchState(byte, version)
         state = not state
     end
     return state, getBit(byte, 5)
+end
+
+---A vehicle of the consist of a train (see `SET_TRAIN_CONSIST`): its ID in the log file, and whether it is turned the other way,
+---i.e. its rear end faces the start of the consist.
+---@alias ConsistVehicle {id: integer, reversed: boolean}
+
+---Returns the text of the vehicles of a consist, in their order: their IDs separated by commas, with `-` before a vehicle turned
+---the other way, e.g. `"3,-5,7"`. An empty consist is an empty text.
+---@param vehicles ConsistVehicle[] The vehicles.
+---@return string
+function Protocol.encodeConsist(vehicles)
+    local parts = {}
+    for i, vehicle in ipairs(vehicles) do
+        table.insert(parts, (vehicle.reversed and "-" or "") .. vehicle.id)
+    end
+    return table.concat(parts, ",")
+end
+
+---Returns the vehicles of a consist from its text (see `Protocol.encodeConsist()`). What is not a number is left out.
+---@param text string The text.
+---@return ConsistVehicle[]
+function Protocol.decodeConsist(text)
+    local vehicles = {}
+    for part in text:gmatch("[^,]+") do
+        local number = tonumber(part)
+        if number then
+            table.insert(vehicles, {id = math.abs(number), reversed = part:sub(1, 1) == "-"})
+        end
+    end
+    return vehicles
 end
 
 ---Returns the byte of the signs a semaphore shows besides its image: bit 1 - W24, bits 2 and 3 - W26, `1` for the suburban tracks (`p`)
