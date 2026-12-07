@@ -28,6 +28,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---Since protocol 5.8, the signs a semaphore shows besides its image, W24 and W26, are written (`SET_SEMAPHORE_SIGNS`) when they change.
 ---Since protocol 5.9, the name of a vehicle in the scenery, e.g. `754_028-9'17`, is written when the simulator first gives it (`SIM_VEHICLE_SCENERY_NAME`),
 ---so that the client can show it instead of the ID of the vehicle. Only a simulator with `dynobj_getname` gives it.
+---Since protocol 5.10, a timetable given to a vehicle as text, without a file, is written (`SEND_VEHICLE_TIMETABLE`): a simulator with
+---`dynobj_settimetable` takes it so, in place of the file (`WRITE_SIM_FILE`) and the command `Timetable` (`SEND_VEHICLE_COMMAND`).
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -42,7 +44,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 9, 0, 0xFF}
+Protocol.VERSION = {5, 10, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -81,6 +83,7 @@ Protocol.Op = {
     UPDATE_SIM_MEMCELL = 0x52,
     SPAWN_TRAINSET = 0x53,
     WRITE_SIM_FILE = 0x54,
+    SEND_VEHICLE_TIMETABLE = 0x55,
     INIT_SCHEMATIC = 0xF0,
     INIT_TRACK = 0xF2,
     INIT_SWITCH = 0xF3,
