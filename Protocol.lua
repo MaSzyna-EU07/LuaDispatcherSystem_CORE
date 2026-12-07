@@ -38,6 +38,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---the server changes the direction of a train only where a cab leads it, and the client shows them.
 ---Since protocol 5.13, the isolated circuit past each end of a vehicle is written when it changes (`SIM_VEHICLE_NEXT_ISOLATED`): it tells
 ---the direction of a train standing within one circuit.
+---Since protocol 5.14, whether the track of a blockade is closed is written when it changes (`SET_BLOCKADE_CLOSED`): no train is let onto
+---a closed line track, and the trains take the other track.
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -52,7 +54,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 13, 0, 0xFF}
+Protocol.VERSION = {5, 14, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -67,6 +69,7 @@ Protocol.Op = {
     SET_SEMAPHORE = 0x14,
     SET_BLOCKADE = 0x15,
     SET_SEMAPHORE_SIGNS = 0x16,
+    SET_BLOCKADE_CLOSED = 0x17,
     SET_TRACK_RESERVATION = 0x21,
     INC_TRACK_VEHICLE = 0x24,
     DEC_TRACK_VEHICLE = 0x25,

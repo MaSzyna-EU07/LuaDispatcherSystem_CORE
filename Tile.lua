@@ -566,6 +566,14 @@ function Tile:sendBlockadeDirection(direction)
 	end
 end
 
+---Sends a command to the server to close or open the track of this tile's blockade.
+---@param closed boolean Whether the track is to be closed.
+function Tile:sendBlockadeClosed(closed)
+	if self.blockadeID then
+		_Com.sendCommand("bc " .. self.blockadeID .. " " .. (closed and "1" or "0"))
+	end
+end
+
 ---Sends a command to the server to send a command to the train on this tile's track.
 ---@param str string The command string.
 ---@param num1 number? The first number.
