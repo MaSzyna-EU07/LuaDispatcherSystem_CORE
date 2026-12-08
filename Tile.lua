@@ -53,6 +53,8 @@ function Tile:new(schematic, x, y)
 	self.stationTrack = nil -- The track number for this track on its station. Should be used only for target tiles.
 	---@type string?
 	self.stationPlatform = nil -- The platform number for this track on its station. Should be used only for target tiles.
+	---@type number?
+	self.trackLength = nil -- The usable length of this track in metres, between its semaphores or clearance points, if it is given (station tracks).
 	self.maxSpeed = math.huge -- The maximum speed for this Tile. Is `math.huge` if no limit is specified.
 	self.maxSpeedPlus = math.huge -- Maximum speed for this Tile when the switch on this Tile is set to `true` ("+"), or when a double switch is set straight. Is `math.huge` if no limit is specified.
 	self.maxSpeedMinus = math.huge -- Maximum speed for this Tile when the switch on this Tile is set to `false` ("-"), or when a double switch is set to a curve. Is `math.huge` if no limit is specified.
@@ -625,6 +627,7 @@ function Tile:serialize()
 		stationName = self.stationName,
 		stationTrack = self.stationTrack,
 		stationPlatform = self.stationPlatform,
+		trackLength = self.trackLength,
 		maxSpeed = self.maxSpeed ~= math.huge and self.maxSpeed or nil,
 		maxSpeedPlus = self.maxSpeedPlus ~= math.huge and self.maxSpeedPlus or nil,
 		maxSpeedMinus = self.maxSpeedMinus ~= math.huge and self.maxSpeedMinus or nil,
@@ -676,6 +679,7 @@ function Tile:deserialize(t)
 	self.stationName = t.stationName
 	self.stationTrack = t.stationTrack
 	self.stationPlatform = t.stationPlatform
+	self.trackLength = t.trackLength
 	self.maxSpeed = t.maxSpeed or math.huge
 	self.maxSpeedPlus = t.maxSpeedPlus or math.huge
 	self.maxSpeedMinus = t.maxSpeedMinus or math.huge

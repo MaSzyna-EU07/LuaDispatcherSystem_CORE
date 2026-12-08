@@ -42,6 +42,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---a closed line track, and the trains take the other track.
 ---Since protocol 5.15, the byte of `HIGHLIGHT_TILE` tells the kind of the highlight (see `Protocol.HighlightType`): the server shows
 ---what keeps a route asked for by hand from being set.
+---Since protocol 5.16, the length of each isolated circuit, as the simulator gives it, is written once (`SIM_ISOLATED_LENGTH`): the server
+---takes it for the length of a track whose usable length is not given in the editor, to tell whether a train fits on it.
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -56,7 +58,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 15, 0, 0xFF}
+Protocol.VERSION = {5, 16, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -96,6 +98,7 @@ Protocol.Op = {
     SIM_VEHICLE_COUPLER = 0x4C,
     SIM_VEHICLE_CABS = 0x4D,
     SIM_VEHICLE_NEXT_ISOLATED = 0x4E,
+    SIM_ISOLATED_LENGTH = 0x4F,
     DISPATCH_SIM_EVENT = 0x50,
     SEND_VEHICLE_COMMAND = 0x51,
     UPDATE_SIM_MEMCELL = 0x52,
