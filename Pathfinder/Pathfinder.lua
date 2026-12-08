@@ -397,14 +397,14 @@ function Pathfinder:getItineraries(path)
         if i < #path then
             local track = node.tile.trackID
             if track then
-                itinerary:addTrack(track)
+                itinerary:addTrack(track, node.tile)
             end
         end
         -- Check if we have to consider a switch state on this tile.
         local switchStates = node.tile:getSwitchStatesForDirections(node.dir1, node.dir2)
         for suffix, state in pairs(switchStates) do
             if node.tile.switchID then
-                itinerary:addSwitch(node.tile.switchID .. suffix, state, node.tile.trackID)
+                itinerary:addSwitch(node.tile.switchID .. suffix, state, node.tile.trackID, node.tile)
             else
                 _Log.write(string.format("WARNING: Tile at %s does not have a switch ID - switch skipped!", node.tile:getLocation()))
             end
@@ -420,7 +420,7 @@ function Pathfinder:getItineraries(path)
         end
         -- First tile determines the semaphore.
         if boundary then
-            itinerary:setSemaphore(assert(node.tile.semaphoreID, "Missing semaphore on starting tile!"))
+            itinerary:setSemaphore(assert(node.tile.semaphoreID, "Missing semaphore on starting tile!"), node.tile)
             if self.mode == PathMode.TRAIN then
                 itinerary:setSpeed(node.tile.semaphoreAllowTrain and math.huge or Speed.SZ)
             elseif self.mode == PathMode.SHUNT then

@@ -40,6 +40,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---the direction of a train standing within one circuit.
 ---Since protocol 5.14, whether the track of a blockade is closed is written when it changes (`SET_BLOCKADE_CLOSED`): no train is let onto
 ---a closed line track, and the trains take the other track.
+---Since protocol 5.15, the byte of `HIGHLIGHT_TILE` tells the kind of the highlight (see `Protocol.HighlightType`): the server shows
+---what keeps a route asked for by hand from being set.
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -54,7 +56,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 14, 0, 0xFF}
+Protocol.VERSION = {5, 15, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -109,6 +111,13 @@ Protocol.Op = {
     INIT_TIMETABLE = 0xF7,
     INIT_SIM_EVENT = 0xF8,
     NEXT_TICK = 0xFF,
+}
+
+---The kinds of the highlights of the tiles (`HIGHLIGHT_TILE`): a short flash to see a tile, or a tile with what keeps a route from being set.
+---@enum HighlightType
+Protocol.HighlightType = {
+    FLASH = 0,
+    PROBLEM = 1,
 }
 
 ---The byte of each semaphore image. Some images share a byte, as they look the same.

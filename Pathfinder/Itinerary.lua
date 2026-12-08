@@ -1,5 +1,6 @@
 local Class = require("lua.core.class")
 local Speed = require("lua.core.Enums.Speed")
+local BlockadeDirection = require("lua.core.Enums.BlockadeDirection")
 
 ---A tile-agnostic class which is the result of pathfinding.
 ---Itineraries are currently fully transient; this might change in the future but without compromising the automation (i.e. caching is a viable option).
@@ -7,17 +8,30 @@ local Speed = require("lua.core.Enums.Speed")
 ---@overload fun(): Itinerary
 local Itinerary = Class:derive("Itinerary")
 
+---Something which keeps an itinerary from being dispatched, see `Itinerary:getProblems()`: what it is, and the tiles of the path it is on,
+---to be shown on the schematic.
+---@alias ItineraryProblem {text: string, tiles: Tile[]}
+
 function Itinerary:new()
     ---@type table<string, true>
     self.tracks = {}
     ---The tracks in the order of the path, from the semaphore onwards.
     ---@type string[]
     self.trackList = {}
+    ---The tiles of the path on each track, keyed by the track ID, to show the problems with the track on them (see `:getProblems()`).
+    ---@type table<string, Tile[]>
+    self.trackTiles = {}
     ---@type table<string, boolean>
     self.switches = {}
     ---The track of each switch, keyed by the switch IDs. A switch drawn without a track ID has none.
     ---@type table<string, string>
     self.switchesToTracks = {}
+    ---The tile of each switch, keyed by the switch IDs.
+    ---@type table<string, Tile>
+    self.switchTiles = {}
+    ---The tile of the semaphore.
+    ---@type Tile?
+    self.semaphoreTile = nil
     ---@type string
     self.semaphore = nil
     ---@type Speed
@@ -32,12 +46,17 @@ function Itinerary:new()
     self.next = nil
 end
 
----Adds a track to this itinerary. Duplicates are ignored.
+---Adds a track to this itinerary. Duplicates are ignored, but their tiles are kept.
 ---@param name string The track ID.
-function Itinerary:addTrack(name)
+---@param tile Tile? The tile of the path on that track.
+function Itinerary:addTrack(name, tile)
     if not self.tracks[name] then
         self.tracks[name] = true
         table.insert(self.trackList, name)
+        self.trackTiles[name] = {}
+    end
+    if tile then
+        table.insert(self.trackTiles[name], tile)
     end
 end
 
@@ -45,15 +64,19 @@ end
 ---@param name string The switch ID.
 ---@param state boolean `false` = "-", `true` = "+".
 ---@param track string? The track ID associated with this switch, `nil` for a switch drawn without one.
-function Itinerary:addSwitch(name, state, track)
+---@param tile Tile? The tile of the switch.
+function Itinerary:addSwitch(name, state, track, tile)
     self.switches[name] = state
     self.switchesToTracks[name] = track
+    self.switchTiles[name] = tile
 end
 
 ---Sets the starting semaphore on this itinerary.
 ---@param name string The semaphore ID.
-function Itinerary:setSemaphore(name)
+---@param tile Tile? The tile of the semaphore.
+function Itinerary:setSemaphore(name, tile)
     self.semaphore = name
+    self.semaphoreTile = tile
 end
 
 ---Sets the speed of this itinerary.
@@ -86,20 +109,32 @@ function Itinerary:setNext(next)
     self.next = next
 end
 
----Returns whether this Itinerary can be dispatched.
----@return boolean
-function Itinerary:canBeDispatched()
-    -- All tracks must be clear. They are checked in the order of the path, and the switches in the order of their IDs,
-    -- so that the same problem is reported each time.
+---Returns what keeps this itinerary from being dispatched now, in the order of the path, or an empty list if nothing does:
+---the line track behind it (see `:getLineProblem()`), a track which is occupied (unless the route is for shunting, Ms2) or reserved,
+---a forced switch ("rozprucie"), a switch which would have to be thrown while its track is not clear, and the semaphore if it does not
+---show a stop signal. The tracks are checked in the order of the path, and the switches in the order of their IDs, so that the same
+---problems are found each time.
+---@return ItineraryProblem[]
+function Itinerary:getProblems()
+    ---@type ItineraryProblem[]
+    local problems = {}
+    local lineProblem = self:getLineProblem()
+    if lineProblem then
+        table.insert(problems, lineProblem)
+    end
     for i, trackID in ipairs(self.trackList) do
         local track = _Obj:getTrack(trackID)
-        -- Ms2 allows tracks to be occupied, but any reserved track will fail the check no matter what.
-        if track and ((track.occupied and self.speed ~= Speed.MS2) or track.reserved) then
-            _Log.write(string.format("Cannot dispatch itinerary from %s: track %s is occupied", self.semaphore, trackID))
-            return false
-        end
+        local tiles = self.trackTiles[trackID] or {}
         if not track then
             _Log.write(string.format("WARNING: track `%s` not controlled!", trackID))
+        elseif track.reserved then
+            local semaphore = track.semaphore
+            table.insert(problems, {text = string.format("track %s is reserved%s", trackID, semaphore and (" by the route from " .. semaphore.id) or ""), tiles = tiles})
+        elseif track.occupied and self.speed ~= Speed.MS2 then
+            -- Only the tracks of the server know their trains.
+            ---@diagnostic disable-next-line: undefined-field
+            local train = track.getTimetable and track:getTimetable()
+            table.insert(problems, {text = string.format("track %s is occupied%s", trackID, train and train ~= "none" and (" by " .. train) or ""), tiles = tiles})
         end
     end
     -- We cannot switch a switch when a train is under it.
@@ -108,24 +143,58 @@ function Itinerary:canBeDispatched()
     for i, switchID in ipairs(_Utils.tableGetSortedKeys(self.switches)) do
         local trackID = self.switchesToTracks[switchID]
         local switch = _Obj:assertGetSwitch(switchID)
+        local tiles = {self.switchTiles[switchID]}
+        local track = trackID and _Obj:assertGetTrack(trackID)
         -- A forced switch ("rozprucie") is out of service until it is unforced, so no signal may lead over it.
         if switch.forced then
-            _Log.write(string.format("Cannot dispatch itinerary from %s: switch %s is forced", self.semaphore, switchID))
-            return false
-        end
-        local track = trackID and _Obj:assertGetTrack(trackID)
-        if track and not track:isClear() and switch.state ~= self.switches[switchID] then
-            _Log.write(string.format("Cannot dispatch itinerary from %s: switch %s cannot be freely switched", self.semaphore, switchID))
-            return false
+            table.insert(problems, {text = string.format("switch %s is forced", switchID), tiles = tiles})
+        elseif track and not track:isClear() and switch.state ~= self.switches[switchID] then
+            table.insert(problems, {text = string.format("switch %s cannot be thrown, as track %s is not clear", switchID, trackID), tiles = tiles})
         end
     end
     -- The semaphore must be displaying a stop signal.
     local semaphore = _Obj:assertGetSemaphore(self.semaphore)
     if not semaphore:isStop() then
-        _Log.write(string.format("Cannot dispatch itinerary from %s: semaphore not displaying stop signal", self.semaphore))
-        return false
+        table.insert(problems, {text = string.format("semaphore %s does not show a stop signal", self.semaphore), tiles = {self.semaphoreTile}})
     end
-    return true
+    return problems
+end
+
+---Returns what keeps this itinerary from leading onto the line track behind it, or `nil` if nothing does: a closed track
+---(see `Blockade:setClosed()`), or a blockade set the other way than the train goes onto it (see `MapIndex:getBlockadeEntry()`),
+---shown on the tiles of that line track. A blockade set off (`BlockadeDirection.OFF`) lets the trains in either way. This holds for
+---every route, also one asked for by hand; the dispatchers turn the blockade for their trains before (see `DispatcherTrain:letOntoLine()`).
+---@return ItineraryProblem?
+function Itinerary:getLineProblem()
+    for i, trackID in ipairs(self.trackList) do
+        -- Only the server indexes the blockades.
+        ---@diagnostic disable-next-line: undefined-global
+        local blockade, direction = _MapIndex:getBlockadeEntry(trackID)
+        local tiles = self.trackTiles[trackID] or {}
+        if blockade and blockade.closed then
+            return {text = string.format("the track of blockade %s is closed", blockade.id), tiles = tiles}
+        elseif blockade and blockade.direction ~= direction and blockade.direction ~= BlockadeDirection.OFF then
+            return {text = string.format("blockade %s is set the other way", blockade.id), tiles = tiles}
+        end
+    end
+    return nil
+end
+
+---Returns what keeps this itinerary from being dispatched now, the first problem found by `:getProblems()`, or `nil` if nothing does.
+---@return ItineraryProblem?
+function Itinerary:getProblem()
+    local problem = self:getProblems()[1]
+    if problem then
+        _Log.write(string.format("Cannot dispatch itinerary from %s: %s", self.semaphore, problem.text))
+    end
+    return problem
+end
+
+---Returns whether this Itinerary can be dispatched, and the first problem if it cannot, see `:getProblem()`.
+---@return boolean, ItineraryProblem?
+function Itinerary:canBeDispatched()
+    local problem = self:getProblem()
+    return problem == nil, problem
 end
 
 ---Dispatches this Itinerary if it can be dispatched.
