@@ -44,6 +44,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---what keeps a route asked for by hand from being set.
 ---Since protocol 5.16, the length of each isolated circuit, as the simulator gives it, is written once (`SIM_ISOLATED_LENGTH`): the server
 ---takes it for the length of a track whose usable length is not given in the editor, to tell whether a train fits on it.
+---Since protocol 5.17, the trains admitted onto the closed track of a blockade, e.g. work trains, are written when they change
+---(`SET_BLOCKADE_ADMITTED`).
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -58,7 +60,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 16, 0, 0xFF}
+Protocol.VERSION = {5, 17, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -74,6 +76,7 @@ Protocol.Op = {
     SET_BLOCKADE = 0x15,
     SET_SEMAPHORE_SIGNS = 0x16,
     SET_BLOCKADE_CLOSED = 0x17,
+    SET_BLOCKADE_ADMITTED = 0x18,
     SET_TRACK_RESERVATION = 0x21,
     INC_TRACK_VEHICLE = 0x24,
     DEC_TRACK_VEHICLE = 0x25,
