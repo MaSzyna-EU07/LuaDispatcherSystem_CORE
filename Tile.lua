@@ -72,6 +72,12 @@ function Tile:new(schematic, x, y)
 	---@type string?
 	self.warpTargetID = nil -- The ID of the exit point on the target schematic this exit point leads to.
 	self.warpSuburban = false -- Whether this exit point leads to suburban tracks, which the regional trains take, instead of long-distance ones.
+	self.sceneryEnd = false -- Whether this exit point is an end of the scenery, leading to no schematic: the track behind it ends with a portal, where the trains leave the simulation.
+	---@type string[]?
+	self.sceneryEndStations = nil -- The stations behind this end of the scenery: a train whose timetable goes on to one of them after its last station on the map leaves through it.
+	self.sceneryEndOut = false -- Whether the trains may leave the scenery through this end of it.
+	self.sceneryEndIn = false -- Whether the trains may come into the scenery through this end of it.
+	self.sceneryEndSpeed = math.huge -- The speed behind this end of the scenery, which the signal of a route leading out through it announces. Is `math.huge` if no limit is specified.
 	---@type string?
 	self.command = nil -- A command to be sent to the server when this tile is right clicked.
 end
@@ -116,6 +122,12 @@ end
 ---@return boolean
 function Tile:isExitPoint()
 	return self:getData().exit ~= nil
+end
+
+---Returns whether this Tile is an end of the scenery (see `sceneryEnd`): an exit point leading to no schematic.
+---@return boolean
+function Tile:isSceneryEnd()
+	return self.sceneryEnd and self:isExitPoint()
 end
 
 ---Returns whether this Tile is a buffer.
@@ -451,6 +463,10 @@ end
 ---Returns the destination tile, if this Tile is a warp tile and the destinations are properly set.
 ---@return Tile?
 function Tile:getWarpDestination()
+	if self:isSceneryEnd() then
+		-- An end of the scenery leads to no schematic.
+		return
+	end
 	if not self.warp or not self.warpTargetID then
         -- No warp specified
         _Log.write("Warp destination search failed: no warp specified", Severity.INFO)
@@ -641,6 +657,11 @@ function Tile:serialize()
 		warpID = self.warpID,
 		warpTargetID = self.warpTargetID,
 		warpSuburban = self.warpSuburban or nil,
+		sceneryEnd = self.sceneryEnd or nil,
+		sceneryEndStations = self.sceneryEndStations,
+		sceneryEndOut = self.sceneryEndOut or nil,
+		sceneryEndIn = self.sceneryEndIn or nil,
+		sceneryEndSpeed = self.sceneryEndSpeed ~= math.huge and self.sceneryEndSpeed or nil,
 		command = self.command
 	}
 	if not self.electrified then
@@ -693,6 +714,11 @@ function Tile:deserialize(t)
 	self.warpID = t.warpID
 	self.warpTargetID = t.warpTargetID
 	self.warpSuburban = t.warpSuburban == true
+	self.sceneryEnd = t.sceneryEnd == true
+	self.sceneryEndStations = t.sceneryEndStations
+	self.sceneryEndOut = t.sceneryEndOut == true
+	self.sceneryEndIn = t.sceneryEndIn == true
+	self.sceneryEndSpeed = t.sceneryEndSpeed or math.huge
 	self.command = t.command
 end
 

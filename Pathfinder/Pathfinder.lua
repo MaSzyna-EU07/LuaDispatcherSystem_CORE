@@ -372,6 +372,20 @@ function Pathfinder:extendPath(path)
     end
 end
 
+---Returns the speed announced by the signal of a route which ends on the given tile, not on a semaphore: a stop in front of a buffer,
+---the speed behind an end of the scenery (see `Tile.sceneryEndSpeed`), or no limit otherwise.
+---@param tile Tile The last tile of the route.
+---@return number
+function Pathfinder.getSpeedAtEnd(tile)
+    if tile:isBuffer() then
+        return 0
+    end
+    if tile:isSceneryEnd() then
+        return tile.sceneryEndSpeed
+    end
+    return math.huge
+end
+
 ---Generates a list of itineraries based on the specified path.
 ---The path should be extended with `:extendPath()` first.
 ---@param path Path The path that will be turned into itineraries.
@@ -386,7 +400,7 @@ function Pathfinder:getItineraries(path)
         local boundary = node.tile:isSemaphore() and node.tile:getSemaphoreDirection() == node.dir2 and (self.mode == PathMode.SHUNT or node.tile.semaphoreType ~= SemaphoreType.TM)
         -- If we are at the end of an itinerary, the previous itinerary gets its next semaphore assigned.
         if (boundary or i == #path) and i > 1 then
-            itineraries[#itineraries]:setNext(not node.tile.semaphoreOwnShield and node.tile.semaphoreID or (node.tile:isBuffer() and 0 or math.huge))
+            itineraries[#itineraries]:setNext(not node.tile.semaphoreOwnShield and node.tile.semaphoreID or Pathfinder.getSpeedAtEnd(node.tile))
         end
         -- Make a new itinerary if we have crossed an itinerary boundary (a semaphore).
         if boundary and i < #path then

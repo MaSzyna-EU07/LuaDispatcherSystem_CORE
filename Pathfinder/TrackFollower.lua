@@ -104,6 +104,10 @@ function TrackFollower:step()
     end
     -- Check if we are on a warp/exit tile and we are not heading out of it, and if so, perform the warp.
     if self.tile:isExitPoint() and self.tile:getWarpExitDirection() ~= self.direction then
+        if self.tile:isSceneryEnd() then
+            -- The track goes on to a portal, out of the scenery: nothing is behind it.
+            return false
+        end
         local destination = self.tile:getWarpDestination()
         if not destination then
             reportOnce(self.tile, "warp", string.format("Warp destination not found at %s (dir=%s)", self.tile:getLocation(), self.direction))

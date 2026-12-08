@@ -16,4 +16,22 @@ T.test("an exit point leading to suburban tracks is saved as such, and the other
 	assert(other.warpSuburban == false and other:serialize().warpSuburban == nil, "not saved when not set")
 end)
 
+T.test("an end of the scenery is saved with its stations, directions and speed, and leads to no schematic", function()
+	local grid = TileGrid("G")
+	grid.w, grid.h = 2, 1
+	grid:fill()
+	local tile = grid:assertGetTile(1, 1)
+	tile:deserialize({id = "arrow3", trackID = "A", warpID = "E", sceneryEnd = true, sceneryEndStations = {"Far", "Farther"}, sceneryEndOut = true, sceneryEndSpeed = 40})
+	assert(tile:isSceneryEnd() and tile.sceneryEndOut and not tile.sceneryEndIn and tile.sceneryEndSpeed == 40)
+	assert(tile:getWarpDestination() == nil)
+	local data = assert(tile:serialize())
+	assert(data.sceneryEnd == true and table.concat(data.sceneryEndStations, ",") == "Far,Farther" and data.sceneryEndSpeed == 40)
+	assert(data.sceneryEndOut == true and data.sceneryEndIn == nil, "only what differs from the default")
+	local other = grid:assertGetTile(2, 1)
+	other:deserialize({id = "arrow3", trackID = "A", warpID = "W"})
+	local otherData = assert(other:serialize())
+	assert(not other:isSceneryEnd() and not other.sceneryEndOut and not other.sceneryEndIn and other.sceneryEndSpeed == math.huge)
+	assert(otherData.sceneryEnd == nil and otherData.sceneryEndStations == nil and otherData.sceneryEndSpeed == nil and otherData.sceneryEndOut == nil and otherData.sceneryEndIn == nil)
+end)
+
 T.finish()
