@@ -2,6 +2,7 @@ local Class = require("lua.core.class")
 local Heap = require("lua.core.Heap")
 local TrackFollower = require("lua.core.Pathfinder.TrackFollower")
 local Itinerary = require("lua.core.Pathfinder.Itinerary")
+local Route = require("lua.core.Pathfinder.Route")
 local Severity = require("lua.core.Utils.LogSeverity")
 local PathMode = require("lua.core.Enums.PathMode")
 local SemaphoreType = require("lua.core.Enums.SemaphoreType")
@@ -433,17 +434,16 @@ function Pathfinder:getItineraries(path)
     return itineraries
 end
 
----Combines `:findPath()`, `:extendPath()` and `:getItineraries()` into one function.
----Call this if you want to grab a list of itineraries straight up from this pathfinder.
+---Combines `:findPath()`, `:extendPath()` and `:getItineraries()` into one function, and returns the route found.
 ---Returns `nil` if the pathfinding fails.
----@return Itinerary[]?
-function Pathfinder:findPathAndGetItineraries()
+---@return Route?
+function Pathfinder:findRoute()
 	local path = self:findPath()
 	if not path then
 		return
 	end
 	self:extendPath(path)
-    return self:getItineraries(path)
+    return Route(self:getItineraries(path))
 end
 
 return Pathfinder
