@@ -21,17 +21,20 @@ T.test("an end of the scenery is saved with its stations, directions and speed, 
 	grid.w, grid.h = 2, 1
 	grid:fill()
 	local tile = grid:assertGetTile(1, 1)
-	tile:deserialize({id = "arrow3", trackID = "A", warpID = "E", sceneryEnd = true, sceneryEndStations = {"Far", "Farther"}, sceneryEndOut = true, sceneryEndSpeed = 40})
+	tile:deserialize({id = "arrow3", trackID = "A", warpID = "E", sceneryEnd = true, sceneryEndStations = {"Far", "Farther"}, sceneryEndOut = true, sceneryEndSpeed = 40,
+		sceneryEndSpawnTrack = "t_portal", sceneryEndSpawnOffset = 150, sceneryEndSpawnReversed = true})
 	assert(tile:isSceneryEnd() and tile.sceneryEndOut and not tile.sceneryEndIn and tile.sceneryEndSpeed == 40)
 	assert(tile:getWarpDestination() == nil)
 	local data = assert(tile:serialize())
 	assert(data.sceneryEnd == true and table.concat(data.sceneryEndStations, ",") == "Far,Farther" and data.sceneryEndSpeed == 40)
 	assert(data.sceneryEndOut == true and data.sceneryEndIn == nil, "only what differs from the default")
+	assert(data.sceneryEndSpawnTrack == "t_portal" and data.sceneryEndSpawnOffset == 150 and data.sceneryEndSpawnReversed == true, "where the trains coming in are put")
 	local other = grid:assertGetTile(2, 1)
 	other:deserialize({id = "arrow3", trackID = "A", warpID = "W"})
 	local otherData = assert(other:serialize())
 	assert(not other:isSceneryEnd() and not other.sceneryEndOut and not other.sceneryEndIn and other.sceneryEndSpeed == math.huge)
 	assert(otherData.sceneryEnd == nil and otherData.sceneryEndStations == nil and otherData.sceneryEndSpeed == nil and otherData.sceneryEndOut == nil and otherData.sceneryEndIn == nil)
+	assert(otherData.sceneryEndSpawnTrack == nil and otherData.sceneryEndSpawnOffset == nil and otherData.sceneryEndSpawnReversed == nil and not other.sceneryEndSpawnReversed)
 end)
 
 T.finish()

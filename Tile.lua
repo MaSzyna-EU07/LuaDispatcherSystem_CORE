@@ -79,6 +79,11 @@ function Tile:new(schematic, x, y)
 	self.sceneryEndIn = false -- Whether the trains may come into the scenery through this end of it.
 	self.sceneryEndSpeed = math.huge -- The speed behind this end of the scenery, which the signal of a route leading out through it announces. Is `math.huge` if no limit is specified.
 	---@type string?
+	self.sceneryEndSpawnTrack = nil -- The track of the scenery (a track node, not an isolated circuit) the trains coming in through this end of the scenery are put on, within the isolated circuit of its track, so that the server sees them.
+	---@type number?
+	self.sceneryEndSpawnOffset = nil -- How far along that track the trains are put, in metres. Is `nil` for the start of it.
+	self.sceneryEndSpawnReversed = false -- Whether the trains are put on that track the other way round, see the `reversed` of a trainset.
+	---@type string?
 	self.command = nil -- A command to be sent to the server when this tile is right clicked.
 end
 
@@ -662,6 +667,9 @@ function Tile:serialize()
 		sceneryEndOut = self.sceneryEndOut or nil,
 		sceneryEndIn = self.sceneryEndIn or nil,
 		sceneryEndSpeed = self.sceneryEndSpeed ~= math.huge and self.sceneryEndSpeed or nil,
+		sceneryEndSpawnTrack = self.sceneryEndSpawnTrack,
+		sceneryEndSpawnOffset = self.sceneryEndSpawnOffset,
+		sceneryEndSpawnReversed = self.sceneryEndSpawnReversed or nil,
 		command = self.command
 	}
 	if not self.electrified then
@@ -719,6 +727,9 @@ function Tile:deserialize(t)
 	self.sceneryEndOut = t.sceneryEndOut == true
 	self.sceneryEndIn = t.sceneryEndIn == true
 	self.sceneryEndSpeed = t.sceneryEndSpeed or math.huge
+	self.sceneryEndSpawnTrack = t.sceneryEndSpawnTrack
+	self.sceneryEndSpawnOffset = t.sceneryEndSpawnOffset
+	self.sceneryEndSpawnReversed = t.sceneryEndSpawnReversed == true
 	self.command = t.command
 end
 
