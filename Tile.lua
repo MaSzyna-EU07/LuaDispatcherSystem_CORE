@@ -532,7 +532,7 @@ end
 ---@param state "free"|"busy"|"res" The new state for this track to be set.
 function Tile:sendTrackState(state)
 	if self.trackID then
-		_Com.sendCommand("t " .. self.trackID .. " " .. state)
+		_Com:sendCommand("t " .. self.trackID .. " " .. state)
 	end
 end
 
@@ -541,7 +541,7 @@ end
 ---@param suffix "ab"|"cd"? Used for double switches, where the suffix determines which subswitch state should be changed.
 function Tile:sendSwitchState(state, suffix)
 	if self.switchID then
-		_Com.sendCommand("j " .. self.switchID .. (suffix or "") .. " " .. Protocol.Command.encodeSwitchState(state))
+		_Com:sendCommand("j " .. self.switchID .. (suffix or "") .. " " .. Protocol.Command.encodeSwitchState(state))
 	end
 end
 
@@ -550,10 +550,10 @@ function Tile:sendSwitchUnforce()
 	if self.switchID then
 		-- A double switch consists of the `ab` and `cd` switches, and only these exist on the server.
 		if self:isDoubleSwitch() then
-			_Com.sendCommand("ju " .. self.switchID .. "ab")
-			_Com.sendCommand("ju " .. self.switchID .. "cd")
+			_Com:sendCommand("ju " .. self.switchID .. "ab")
+			_Com:sendCommand("ju " .. self.switchID .. "cd")
 		else
-			_Com.sendCommand("ju " .. self.switchID)
+			_Com:sendCommand("ju " .. self.switchID)
 		end
 	end
 end
@@ -565,7 +565,7 @@ end
 function Tile:sendSemaphoreState(this, next, extras)
 	if self.semaphoreID then
 		local nextToken = next and (" " .. Protocol.Command.encodeNext(next)) or ""
-		_Com.sendCommand("s " .. self.semaphoreID .. " " .. Protocol.Command.encodeSpeed(this) .. nextToken .. (extras and (" " .. extras) or ""))
+		_Com:sendCommand("s " .. self.semaphoreID .. " " .. Protocol.Command.encodeSpeed(this) .. nextToken .. (extras and (" " .. extras) or ""))
 	end
 end
 
@@ -577,7 +577,7 @@ end
 ---Sends a command to the server to cancel this tile's semaphore's itinerary.
 function Tile:sendSemaphoreUnreserve()
 	if self.semaphoreID then
-		_Com.sendCommand("su " .. self.semaphoreID)
+		_Com:sendCommand("su " .. self.semaphoreID)
 	end
 end
 
@@ -585,7 +585,7 @@ end
 ---@param direction BlockadeDirection? The target blockade direction.
 function Tile:sendBlockadeDirection(direction)
 	if self.blockadeID then
-		_Com.sendCommand("b " .. self.blockadeID .. " " .. Protocol.Command.encodeBlockadeDirection(direction))
+		_Com:sendCommand("b " .. self.blockadeID .. " " .. Protocol.Command.encodeBlockadeDirection(direction))
 	end
 end
 
@@ -593,7 +593,7 @@ end
 ---@param closed boolean Whether the track is to be closed.
 function Tile:sendBlockadeClosed(closed)
 	if self.blockadeID then
-		_Com.sendCommand("bc " .. self.blockadeID .. " " .. (closed and "1" or "0"))
+		_Com:sendCommand("bc " .. self.blockadeID .. " " .. (closed and "1" or "0"))
 	end
 end
 
@@ -603,14 +603,14 @@ end
 ---@param num2 number? The second number.
 function Tile:sendTrainCommand(str, num1, num2)
 	if self.trackID then
-		_Com.sendCommand("tc " .. self.trackID .. " " .. str .. (num1 and (" " .. num1) or "") .. (num2 and (" " .. num2) or ""))
+		_Com:sendCommand("tc " .. self.trackID .. " " .. str .. (num1 and (" " .. num1) or "") .. (num2 and (" " .. num2) or ""))
 	end
 end
 
 ---Sends a custom specified command to the server.
 function Tile:sendCustomCommand()
 	if self.command then
-		_Com.sendCommand(self.command)
+		_Com:sendCommand(self.command)
 	end
 end
 

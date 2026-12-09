@@ -131,7 +131,7 @@ end)
 
 T.test("the commands of a tile are built with the tokens", function()
 	local sent = {}
-	_Com = {sendCommand = function(command) table.insert(sent, command) end}
+	_Com = {sendCommand = function(_, command) table.insert(sent, command) end}
 	local tile = Tile({}, 1, 1)
 	tile.semaphoreID, tile.switchID, tile.blockadeID = "A", "Z", "B"
 	tile:sendSemaphoreState(math.huge, "442")
