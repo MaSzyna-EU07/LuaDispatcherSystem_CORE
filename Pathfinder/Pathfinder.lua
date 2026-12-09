@@ -429,6 +429,10 @@ function Pathfinder:getItineraries(path)
         if node.tile.targetW24 and not itinerarySemaphoreNoW24 then
             itinerary:setW24(true)
         end
+        -- The train shows the Pc2 signal on the track of the opposite direction also where the semaphore cannot show the W24 sign.
+        if node.tile.targetW24 then
+            itinerary:setPc2(true)
+        end
         -- Check if we are leaving the schematic through an exit point, which tells the tracks for the W26 sign.
         if node.tile.warpID and node.tile:isExitPoint() then
             itinerary:setW26(node.tile:leadsToSuburbanTracks())

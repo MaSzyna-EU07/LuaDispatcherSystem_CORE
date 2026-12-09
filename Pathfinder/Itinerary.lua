@@ -38,6 +38,9 @@ function Itinerary:new()
     self.speed = nil
     ---@type boolean
     self.w24 = false
+    ---Whether the route leads onto the track of the opposite direction (a tile with `Tile.targetW24`), so that the train shows the Pc2 signal
+    ---at its head there, whether the semaphore can show the W24 sign or not.
+    self.pc2 = false
     ---The tracks the route leads to out of the schematic, shown by the W26 sign: `true` for suburban ones, `false` for long-distance ones,
     ---or `nil` if the route does not lead out of the schematic, see `Tile:leadsToSuburbanTracks()`.
     ---@type boolean?
@@ -95,6 +98,12 @@ end
 ---@param w24 boolean Whether the W24 signal should be displayed.
 function Itinerary:setW24(w24)
     self.w24 = w24
+end
+
+---Sets whether the route leads onto the track of the opposite direction, see `pc2`.
+---@param pc2 boolean Whether it does.
+function Itinerary:setPc2(pc2)
+    self.pc2 = pc2
 end
 
 ---Sets the tracks the route leads to out of the schematic, shown by the W26 sign, see `w26`.
