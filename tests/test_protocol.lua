@@ -169,4 +169,12 @@ T.test("the trains waiting to go onto a blockade are read back in their order, w
 	assert(Protocol.encodeLineQueue({}) == "" and #Protocol.decodeLineQueue("") == 0)
 end)
 
+T.test("an enum value which may be missing, as the reason of a train status, is read back, and none stays none", function()
+	local TrainWaitReason = require("lua.core.Enums.TrainWaitReason")
+	for name, value in pairs(TrainWaitReason) do
+		assert(Protocol.decodeOptionalEnum(Protocol.encodeOptionalEnum(value)) == value, name)
+	end
+	assert(Protocol.encodeOptionalEnum(nil) == 0xFF and Protocol.decodeOptionalEnum(0xFF) == nil)
+end)
+
 T.finish()

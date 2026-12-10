@@ -48,6 +48,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---(`SET_BLOCKADE_ADMITTED`).
 ---Since protocol 5.18, the trains waiting to go onto each blockade, and why, are written when they change (`SET_BLOCKADE_QUEUE`,
 ---see `Protocol.encodeLineQueue()`).
+---Since protocol 5.19, what the dispatcher of each schematic does with each train, or why the train waits there, is written when it changes
+---(`SET_TRAIN_STATUS`, see `TrainWaitReason`).
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -62,7 +64,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 18, 0, 0xFF}
+Protocol.VERSION = {5, 19, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -89,6 +91,7 @@ Protocol.Op = {
     SET_TIMETABLE_CURRENT_STOP = 0x33,
     SET_VEHICLE_TIMETABLE = 0x34,
     SET_TRAIN_CONSIST = 0x35,
+    SET_TRAIN_STATUS = 0x36,
     SIM_EVENT = 0x40,
     SCENERY_SCRIPT_RESUMED = 0x41,
     CLIENT_COMMAND = 0x42,
@@ -392,6 +395,21 @@ function Protocol.decodeLineQueue(text)
         end
     end
     return entries
+end
+
+---Returns the byte of a value of an enum which may be missing, e.g. the reason of a train status (`SET_TRAIN_STATUS`), where none
+---means that the status is gone: the value itself, or `0xFF` for none.
+---@param value integer? The value, from 0 to 254.
+---@return integer
+function Protocol.encodeOptionalEnum(value)
+    return value or 0xFF
+end
+
+---Returns the value of an enum from its byte, or `nil` for none, see `Protocol.encodeOptionalEnum()`.
+---@param byte integer The byte.
+---@return integer?
+function Protocol.decodeOptionalEnum(byte)
+    return byte ~= 0xFF and byte or nil
 end
 
 ---Returns the byte of the signs a semaphore shows besides its image: bit 1 - W24, bits 2 and 3 - W26, `1` for the suburban tracks (`p`)
