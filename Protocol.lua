@@ -397,6 +397,24 @@ function Protocol.decodeLineQueue(text)
     return entries
 end
 
+---Returns the text of a station track, as the texts of the messages give it, e.g. the place named by the status of a train
+---(`SET_TRAIN_STATUS`): `"Warszawa Rembertów, tor 4"`, or only the name of the station without a track.
+---@param station string The name of the station.
+---@param track string? The station track.
+---@return string
+function Protocol.encodeStationTrack(station, track)
+    return track and string.format("%s, tor %s", station, track) or station
+end
+
+---Returns the name of the station and the station track of the given text, see `Protocol.encodeStationTrack()`, or `nil` if the text
+---names no station track, e.g. the name of a schematic.
+---@param text string The text.
+---@return string?, string?
+function Protocol.decodeStationTrack(text)
+    local station, track = text:match("^(.+), tor (%S+)$")
+    return station, track
+end
+
 ---Returns the byte of a value of an enum which may be missing, e.g. the reason of a train status (`SET_TRAIN_STATUS`), where none
 ---means that the status is gone: the value itself, or `0xFF` for none.
 ---@param value integer? The value, from 0 to 254.
