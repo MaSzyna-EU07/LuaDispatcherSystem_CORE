@@ -233,6 +233,49 @@ Message.TEXTS = {
 	["command.seed"] = {en = "Random seed: {seed}", pl = "Ziarno losowania: {seed}"},
 	["command.timetableNotGiven"] = {en = "Timetable {train} not given: {problem}", pl = "Nie nadano rozkładu {train}: {problem}"},
 
+	-- The circulations of the trains, from the file of the timetables.
+	["circulations.loaded"] = {
+		en = "Timetables loaded: {timetables} timetables in {circulations} circulations",
+		pl = "Wczytano rozkłady: {timetables} rozkładów w {circulations} obiegach",
+	},
+	["circulations.badFile"] = {en = "The timetables file {file} cannot be read: {problem}", pl = "Nie można odczytać pliku rozkładów {file}: {problem}"},
+	["circulations.problem"] = {en = "Circulation {circulation}: {problem}", pl = "Obieg {circulation}: {problem}"},
+	["circulations.badStart"] = {en = "Timetable {train} has no valid start time", pl = "Rozkład {train} nie ma poprawnej godziny startu"},
+	["circulations.noStations"] = {en = "Timetable {train} has fewer than two stations", pl = "Rozkład {train} ma mniej niż dwie stacje"},
+	["circulations.notOnMap"] = {
+		en = "Timetable {train}: neither its final station {station} nor an end of the scenery towards it is on the map",
+		pl = "Rozkład {train}: na mapie nie ma ani jego stacji końcowej {station}, ani końca scenerii w jej stronę",
+	},
+	["circulations.idTwice"] = {en = "its ID is used twice", pl = "jego identyfikator jest użyty dwa razy"},
+	["circulations.noTimetables"] = {en = "it has no timetables", pl = "nie ma rozkładów"},
+	["circulations.unknownTimetable"] = {en = "timetable {train} is not in the file", pl = "rozkładu {train} nie ma w pliku"},
+	["circulations.timetableTwice"] = {en = "timetable {train} is in circulation {other} too", pl = "rozkład {train} jest też w obiegu {other}"},
+	["circulations.notContinuous"] = {
+		en = "timetable {next} starts at {station}, not at {previousEnd}, where {previous} ends",
+		pl = "rozkład {next} zaczyna się na stacji {station}, a nie {previousEnd}, gdzie kończy się {previous}",
+	},
+	["circulations.shortLayover"] = {
+		en = "the layover between {previous} and {next} at {station} lasts {minutes} min, shorter than a cab change ({needed} min)",
+		pl = "postój między {previous} a {next} na stacji {station} trwa {minutes} min, krócej niż zmiana kabiny ({needed} min)",
+	},
+	["circulations.noStart"] = {en = "it has no start: give `track` or `sceneryEnd`", pl = "nie ma początku: podaj `track` albo `sceneryEnd`"},
+	["circulations.unknownTrack"] = {en = "track {track} of its start does not exist", pl = "toru {track} z jego początku nie ma"},
+	["circulations.unknownSceneryEnd"] = {
+		en = "{end} of its start is not an end of the scenery letting the trains in",
+		pl = "{end} z jego początku nie jest końcem scenerii wpuszczającym pociągi",
+	},
+	["circulations.noTrainset"] = {
+		en = "its start through an end of the scenery needs a trainset (`trainset`)",
+		pl = "początek końcem scenerii wymaga składu (`trainset`)",
+	},
+	["circulations.badTrainset"] = {
+		en = "its trainset must start with `trainset` and end with `endtrainset`",
+		pl = "jego skład musi zaczynać się od `trainset` i kończyć na `endtrainset`",
+	},
+	["circulations.noTrainOnTrack"] = {en = "no train with a driver has come onto track {track} of its start", pl = "na tor {track} z jego początku nie wjechał żaden pociąg z maszynistą"},
+	["circulations.started"] = {en = "Circulation {circulation} starts with {train} at {time}", pl = "Obieg {circulation} zaczyna się od {train} o {time}"},
+	["return.goesOn"] = {en = "Train {train} goes on as {number} at {time}", pl = "Pociąg {train} jedzie dalej jako {number} o {time}"},
+
 	-- The trains coming in through the ends of the scenery.
 	["entry.notPlanned"] = {en = "Entry not planned: {problem}", pl = "Nie zaplanowano wjazdu: {problem}"},
 	["entry.notPlannedOf"] = {en = "Entry of {train} not planned: {problem}", pl = "Nie zaplanowano wjazdu pociągu {train}: {problem}"},
