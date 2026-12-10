@@ -1,0 +1,98 @@
+-- The file of the timetables and circulations of a project (CORE `TimetableFile.lua`): the starts, the times of a timetable and of a circulation,
+-- what is wrong with the file without the map, and the text written, which the server and the client share.
+local T = dofile("lua/core/tests/helper.lua")
+local TimetableFile = require("lua.core.TimetableFile")
+local json = require("lua.core.json")
+
+---Returns a timetable from `from` to `to`, starting at the given time, taking 20 minutes with a stop of 2 minutes between.
+local function timetable(from, to, start)
+	return {start = start, category = "ROJ", line = "S2", stations = {
+		{name = from, track = "1", travelTime = 0, km = 0},
+		{name = "Mid", travelTime = 9, stopTime = 2, km = 5},
+		{name = to, track = "2", travelTime = 9, km = 10},
+	}}
+end
+
+---Returns the texts of the given problems in English, one in a line.
+local function texts(problems)
+	local lines = {}
+	for i, problem in ipairs(problems) do
+		lines[i] = tostring(problem)
+	end
+	return table.concat(lines, "\n")
+end
+
+T.test("a start is read with its days, and a timetable gives its duration and the times at its stations", function()
+	local time, days = TimetableFile.parseStart("06:10+1")
+	assert(time and time:getInt() == 6 * 3600 + 600 and days == 1)
+	time, days = TimetableFile.parseStart("9:40")
+	assert(time and time:getInt() == 9 * 3600 + 2400 and days == nil)
+	assert(not TimetableFile.parseStart("9.40") and not TimetableFile.parseStart(940) and not TimetableFile.parseStart("x"))
+	assert(TimetableFile.formatStart("9:40") == "09:40" and TimetableFile.formatStart("6:10+1") == "06:10+1" and TimetableFile.formatStart("10:30:15") == "10:30:15")
+	assert(TimetableFile.formatStart("x") == "x" and TimetableFile.formatStart(nil) == "")
+	local data = timetable("A", "B", "10:00")
+	assert(TimetableFile.getDuration(data) == 20 * 60)
+	local times = TimetableFile.getStationTimes(data, assert(TimetableFile.parseStart("10:00")))
+	assert(times[1].arrival:str() == "10:00" and times[1].departure:str() == "10:00")
+	assert(times[2].arrival:str() == "10:09" and times[2].departure:str() == "10:11")
+	assert(times[3].arrival:str() == "10:20" and times[3].departure == nil)
+end)
+
+T.test("the timetables of a circulation start on the first day they can after the arrival before them, or on the day given", function()
+	local timetables = {R1 = timetable("A", "B", "22:00"), R2 = timetable("B", "A", "05:00"), R3 = timetable("A", "B", "06:00+2")}
+	local times = assert(TimetableFile.findTimes(timetables, {"R1", "R2", "R3"}, nil))
+	local day = 24 * 3600
+	assert(times[1].start:getInt() == 22 * 3600 and times[1].arrival:getInt() == 22 * 3600 + 1200)
+	assert(times[2].start:getInt() == day + 5 * 3600, "the next morning")
+	assert(times[3].start:getInt() == 2 * day + 6 * 3600, "on the day given")
+	assert(TimetableFile.findTimes(timetables, {"R1", "X"}, nil) == nil)
+end)
+
+T.test("the file is checked without the map: the timetables, the circulations and their starts, also against the stations of the project", function()
+	local data = {version = 1, timetables = {
+		R1 = timetable("A", "B", "10:00"),
+		R2 = timetable("B", "A", "10:25"),
+		R3 = timetable("C", "A", "12:00"),
+		R4 = {start = "x", stations = {{name = "A", km = "5"}}},
+	}, circulations = {
+		{id = "C1", start = {track = "T1"}, timetables = {"R1", "R2"}},
+		{id = "C1", start = {sceneryEnd = "E W"}, timetables = {"R2", "R3", "R9"}},
+		{id = "C3", start = {trainset = "bad"}, timetables = {}},
+	}}
+	local all = texts(TimetableFile.check(data))
+	for i, text in ipairs({
+		"Timetable R4 has no valid start", "Timetable R4 has fewer than two stations", "the kilometer at station A is not a number",
+		"Circulation C1: the layover between R1 and R2 at B lasts 5 min", "its ID is used twice", "timetable R2 is in circulation C1 too",
+		"timetable R9 is not in the file", "timetable R3 starts at C, not at A, where R2 ends", "Circulation C3: its trainset must start with `trainset`",
+		"Circulation C3: it has no start", "Circulation C3: it has no timetables", "Circulation C1: its start through an end of the scenery needs a trainset",
+	}) do
+		assert(all:find(text, 1, true), "missing: " .. text .. "\n" .. all)
+	end
+	local stations = {A = {["1"] = true}, B = {["1"] = true}, Mid = {}}
+	all = texts(TimetableFile.check({timetables = {R1 = timetable("A", "B", "10:00")}, circulations = {}}, {stations = stations}))
+	assert(all == "Timetable R1: station B has no track 2", all)
+	all = texts(TimetableFile.check({timetables = {R1 = timetable("A", "Z", "10:00")}, circulations = {}}, {stations = stations}))
+	assert(all == "Timetable R1: there is no station Z in the project", all)
+	local checked = {}
+	TimetableFile.check({timetables = {R1 = timetable("A", "B", "10:00")}, circulations = {{id = "C", start = {track = "T"}, timetables = {"R1"}}}}, {
+		checkTimetable = function(number) table.insert(checked, number) end,
+		checkStart = function(start) table.insert(checked, start.track) end,
+	})
+	assert(table.concat(checked, ",") == "R1,T")
+end)
+
+T.test("the file written is the data in a fixed order, and reads back the same", function()
+	local data = {version = 1, timetables = {R2 = timetable("B", "A", "10:25"), R1 = timetable("A", "B", "10:00")},
+		circulations = {{timetables = {"R1", "R2"}, start = {trainset = "trainset x endtrainset", track = "T1"}, id = "C1"}}, trainsets = {"trainset y endtrainset"}}
+	local text = TimetableFile.encode(data)
+	assert(text == TimetableFile.encode(json.decode(text)), "the same each time")
+	assert(text:find('"R1"', 1, true) < text:find('"R2"', 1, true), "the timetables by their numbers")
+	assert(text:find('"start": "10:00",\n\t\t\t"category"', 1, true), "the start first: " .. text)
+	assert(text:find('{\n\t\t\t"id": "C1",\n\t\t\t"start": {\n\t\t\t\t"track": "T1"', 1, true), "the ID and the start first: " .. text)
+	assert(text:find('"name": "A",\n\t\t\t\t\t"track": "1"', 1, true), "the name of a station first: " .. text)
+	local back = json.decode(text)
+	assert(back.timetables.R1.stations[2].stopTime == 2 and back.circulations[1].timetables[2] == "R2" and back.trainsets[1] == "trainset y endtrainset")
+	assert(not TimetableFile.encode({timetables = {}, circulations = {}}):find("trainsets"), "no trainsets without them")
+end)
+
+T.finish()
