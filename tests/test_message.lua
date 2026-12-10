@@ -1,5 +1,5 @@
--- The messages for the user (CORE `Message.lua`): each one in English and in Polish with the same places, the values put in them,
--- and the messages put in other messages rendered in the same language.
+-- The messages for the user (CORE `Message.lua`, with the texts in `locale`): each one in English and in Polish with the same places,
+-- the values put in them, and the messages put in other messages rendered in the same language.
 local T = dofile("lua/core/tests/helper.lua")
 local Message = require("lua.core.Message")
 
@@ -17,12 +17,18 @@ local function places(text)
 	return table.concat(list, ",")
 end
 
-T.test("each message has a text in English and in Polish, with the same places", function()
-	for key, texts in pairs(Message.TEXTS) do
-		assert(type(texts.en) == "string" and type(texts.pl) == "string", key)
-		assert(places(texts.en) == places(texts.pl), key .. ": " .. places(texts.en) .. " ~= " .. places(texts.pl))
-		assert(key == "_list" or texts.pl ~= texts.en, "not translated: " .. key)
+T.test("each message has a text in English and in Polish, in the files of the languages, with the same places", function()
+	local en, pl = Message.getTexts("en"), Message.getTexts("pl")
+	assert(next(en) and next(pl), "the files of the languages are read")
+	for key, text in pairs(en) do
+		assert(type(text) == "string" and type(pl[key]) == "string", "no Polish text: " .. key)
+		assert(places(text) == places(pl[key]), key .. ": " .. places(text) .. " ~= " .. places(pl[key]))
+		assert(text ~= pl[key], "not translated: " .. key)
 	end
+	for key, text in pairs(pl) do
+		assert(en[key], "no English text: " .. key)
+	end
+	assert(next(Message.getTexts("xx")) == nil, "no file of the language")
 end)
 
 T.test("the values are put in their places, and a message in a message is rendered in the same language", function()
