@@ -526,7 +526,7 @@ end
 ---@param t number The time parameter.
 ---@return number
 function utils.mapc(a, b, t1, t2, t)
-	return utils.lerpc(a, b, (t - t1) / (t2 - t1))
+	return utils.lerp(a, b, utils.clamp((t - t1) / (t2 - t1)))
 end
 
 ---Returns `true` or `false` depending on whether `b`-th bit of number `n` is a `1` or a `0`.
