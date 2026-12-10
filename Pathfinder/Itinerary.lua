@@ -1,6 +1,7 @@
 local Class = require("lua.core.class")
 local Speed = require("lua.core.Enums.Speed")
 local BlockadeDirection = require("lua.core.Enums.BlockadeDirection")
+local Message = require("lua.core.Message")
 
 ---A tile-agnostic class which is the result of pathfinding.
 ---Itineraries are currently fully transient; this might change in the future but without compromising the automation (i.e. caching is a viable option).
@@ -10,7 +11,7 @@ local Itinerary = Class:derive("Itinerary")
 
 ---Something which keeps an itinerary from being dispatched, see `Itinerary:getProblems()`: what it is, and the tiles of the path it is on,
 ---to be shown on the schematic.
----@alias ItineraryProblem {text: string, tiles: Tile[]}
+---@alias ItineraryProblem {text: Message, tiles: Tile[]}
 
 function Itinerary:new()
     ---@type table<string, true>
@@ -138,12 +139,14 @@ function Itinerary:getProblems()
             _Log.write(string.format("WARNING: track `%s` not controlled!", trackID))
         elseif track.reserved then
             local semaphore = track.semaphore
-            table.insert(problems, {text = string.format("track %s is reserved%s", trackID, semaphore and (" by the route from " .. semaphore.id) or ""), tiles = tiles})
+            local text = semaphore and Message("itinerary.reservedBy", {track = trackID, semaphore = semaphore.id}) or Message("itinerary.reserved", {track = trackID})
+            table.insert(problems, {text = text, tiles = tiles})
         elseif track.occupied and self.speed ~= Speed.MS2 then
             -- Only the tracks of the server know their trains.
             ---@diagnostic disable-next-line: undefined-field
             local train = track.getTimetable and track:getTimetable()
-            table.insert(problems, {text = string.format("track %s is occupied%s", trackID, train and train ~= "none" and (" by " .. train) or ""), tiles = tiles})
+            local text = train and train ~= "none" and Message("itinerary.occupiedBy", {track = trackID, train = train}) or Message("itinerary.occupied", {track = trackID})
+            table.insert(problems, {text = text, tiles = tiles})
         end
     end
     -- We cannot switch a switch when a train is under it.
@@ -156,15 +159,15 @@ function Itinerary:getProblems()
         local track = trackID and _Obj:assertGetTrack(trackID)
         -- A forced switch ("rozprucie") is out of service until it is unforced, so no signal may lead over it.
         if switch.forced then
-            table.insert(problems, {text = string.format("switch %s is forced", switchID), tiles = tiles})
+            table.insert(problems, {text = Message("itinerary.switchForced", {switch = switchID}), tiles = tiles})
         elseif track and not track:isClear() and switch.state ~= self.switches[switchID] then
-            table.insert(problems, {text = string.format("switch %s cannot be thrown, as track %s is not clear", switchID, trackID), tiles = tiles})
+            table.insert(problems, {text = Message("itinerary.switchTrackNotClear", {switch = switchID, track = trackID}), tiles = tiles})
         end
     end
     -- The semaphore must be displaying a stop signal.
     local semaphore = _Obj:assertGetSemaphore(self.semaphore)
     if not semaphore:isStop() then
-        table.insert(problems, {text = string.format("semaphore %s does not show a stop signal", self.semaphore), tiles = {self.semaphoreTile}})
+        table.insert(problems, {text = Message("itinerary.semaphoreNotStop", {semaphore = self.semaphore}), tiles = {self.semaphoreTile}})
     end
     return problems
 end
@@ -184,9 +187,9 @@ function Itinerary:getLineProblem()
         -- Only the server lets the trains onto the line tracks.
         ---@diagnostic disable-next-line: undefined-field
         if blockade and blockade.closed and #_Obj.lineTraffic:getAdmitted(blockade) == 0 then
-            return {text = string.format("the track of blockade %s is closed", blockade.id), tiles = tiles}
+            return {text = Message("itinerary.blockadeClosed", {blockade = blockade.id}), tiles = tiles}
         elseif blockade and blockade.direction ~= direction and blockade.direction ~= BlockadeDirection.OFF then
-            return {text = string.format("blockade %s is set the other way", blockade.id), tiles = tiles}
+            return {text = Message("itinerary.blockadeOtherWay", {blockade = blockade.id}), tiles = tiles}
         end
     end
     return nil

@@ -88,8 +88,9 @@ function Route:getProblems()
     local problems, seen = {}, {}
     for i, itinerary in ipairs(self.itineraries) do
         for j, problem in ipairs(itinerary:getProblems()) do
-            if not seen[problem.text] then
-                seen[problem.text] = true
+            -- The same problem is told once, e.g. a track of two itineraries: the texts are compared, as each problem is a message of its own.
+            if not seen[tostring(problem.text)] then
+                seen[tostring(problem.text)] = true
                 table.insert(problems, problem)
             end
         end
