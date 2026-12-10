@@ -153,4 +153,20 @@ T.test("the vehicles of a consist are encoded in their order, with the ones turn
 	assert(Protocol.encodeConsist({}) == "" and #Protocol.decodeConsist("") == 0)
 end)
 
+T.test("the trains waiting to go onto a blockade are read back in their order, with what is not known left empty", function()
+	local LineWaitReason = require("lua.core.Enums.LineWaitReason")
+	local entries = {
+		{timetableID = "ROJ1", direction = BlockadeDirection.FORWARD, ready = true, since = Time.hm(9, 50), reason = LineWaitReason.TURN, by = "IC2"},
+		{timetableID = "TME3", direction = BlockadeDirection.BACKWARD, ready = false, since = Time.hm(9, 40), reason = LineWaitReason.NO_ROOM_AHEAD, by = "Station, East; 2"},
+		{timetableID = "R5", direction = BlockadeDirection.FORWARD, ready = true},
+	}
+	local text = Protocol.encodeLineQueue(entries)
+	assert(text == "ROJ1,0,1,35400,0,IC2;TME3,1,0,34800,6,Station East 2;R5,0,1," .. Protocol.NO_TIME .. ",,", text)
+	local decoded = Protocol.decodeLineQueue(text)
+	assert(#decoded == 3 and decoded[1].timetableID == "ROJ1" and decoded[1].ready and decoded[1].since == Time.hm(9, 50) and decoded[1].by == "IC2")
+	assert(decoded[2].direction == BlockadeDirection.BACKWARD and not decoded[2].ready and decoded[2].reason == LineWaitReason.NO_ROOM_AHEAD)
+	assert(decoded[3].since == nil and decoded[3].reason == nil and decoded[3].by == nil)
+	assert(Protocol.encodeLineQueue({}) == "" and #Protocol.decodeLineQueue("") == 0)
+end)
+
 T.finish()

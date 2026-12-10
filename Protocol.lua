@@ -46,6 +46,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---takes it for the length of a track whose usable length is not given in the editor, to tell whether a train fits on it.
 ---Since protocol 5.17, the trains admitted onto the closed track of a blockade, e.g. work trains, are written when they change
 ---(`SET_BLOCKADE_ADMITTED`).
+---Since protocol 5.18, the trains waiting to go onto each blockade, and why, are written when they change (`SET_BLOCKADE_QUEUE`,
+---see `Protocol.encodeLineQueue()`).
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -60,7 +62,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 17, 0, 0xFF}
+Protocol.VERSION = {5, 18, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -77,6 +79,7 @@ Protocol.Op = {
     SET_SEMAPHORE_SIGNS = 0x16,
     SET_BLOCKADE_CLOSED = 0x17,
     SET_BLOCKADE_ADMITTED = 0x18,
+    SET_BLOCKADE_QUEUE = 0x19,
     SET_TRACK_RESERVATION = 0x21,
     INC_TRACK_VEHICLE = 0x24,
     DEC_TRACK_VEHICLE = 0x25,
@@ -338,6 +341,57 @@ function Protocol.decodeConsist(text)
         end
     end
     return vehicles
+end
+
+---A train waiting to go onto a blockade (see `SET_BLOCKADE_QUEUE`): its timetable ID, the way it goes (see `BlockadeDirection`), whether
+---it could go if it was let in, since when it waits, why it has not been let in, if it is known, and the train or the station
+---that reason names (see `LineWaitReason`).
+---@alias LineQueueEntry {timetableID: string, direction: BlockadeDirection, ready: boolean, since: Time?, reason: LineWaitReason?, by: string?}
+
+---Returns the text of the trains waiting to go onto a blockade, in the order they go: one entry for each, separated by `;`,
+---each of the fields separated by `,`: the timetable ID, the direction, `1` if it is ready or `0`, the time it waits since
+---(see `Protocol.encodeTime()`), the reason (empty if it is not known), and the train or station named (empty if none),
+---e.g. `"TME1,1,0,35400,6,Warszawa Rembertów"`. The commas and semicolons in the names are left out. No train is an empty text.
+---@param entries LineQueueEntry[] The trains.
+---@return string
+function Protocol.encodeLineQueue(entries)
+    local parts = {}
+    for i, entry in ipairs(entries) do
+        local fields = {entry.timetableID, tostring(entry.direction), entry.ready and "1" or "0", tostring(Protocol.encodeTime(entry.since)),
+            entry.reason and tostring(entry.reason) or "", entry.by or ""}
+        for j, field in ipairs(fields) do
+            fields[j] = field:gsub("[,;]", "")
+        end
+        table.insert(parts, table.concat(fields, ","))
+    end
+    return table.concat(parts, ";")
+end
+
+---Returns the trains waiting to go onto a blockade from their text (see `Protocol.encodeLineQueue()`). An entry without a timetable ID
+---or a direction is left out.
+---@param text string The text.
+---@return LineQueueEntry[]
+function Protocol.decodeLineQueue(text)
+    local entries = {}
+    for part in text:gmatch("[^;]+") do
+        local fields = {}
+        for field in (part .. ","):gmatch("([^,]*),") do
+            table.insert(fields, field)
+        end
+        local direction = tonumber(fields[2])
+        if fields[1] and fields[1] ~= "" and direction then
+            local since = tonumber(fields[4])
+            table.insert(entries, {
+                timetableID = fields[1],
+                direction = direction,
+                ready = fields[3] == "1",
+                since = since and Protocol.decodeTime(since) or nil,
+                reason = tonumber(fields[5]),
+                by = fields[6] ~= "" and fields[6] or nil,
+            })
+        end
+    end
+    return entries
 end
 
 ---Returns the byte of the signs a semaphore shows besides its image: bit 1 - W24, bits 2 and 3 - W26, `1` for the suburban tracks (`p`)
