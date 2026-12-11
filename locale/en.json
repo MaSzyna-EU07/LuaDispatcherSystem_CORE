@@ -120,6 +120,7 @@
 	"timetables.field.stopTime": "the stop time",
 	"timetables.field.tracks": "the number of tracks",
 	"timetables.field.travelTime": "the travel time",
+	"timetables.missingStation": "Timetable {train}: between {from} and {to} the train passes the station {station}, which the timetable does not have",
 	"timetables.noStationName": "Timetable {train}: station {index} has no name",
 	"timetables.notNumber": "Timetable {train}: {field} at station {station} is not a number",
 	"timetables.unknownStation": "Timetable {train}: there is no station {station} in the project",

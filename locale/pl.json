@@ -120,6 +120,7 @@
 	"timetables.field.stopTime": "czas postoju",
 	"timetables.field.tracks": "liczba torów",
 	"timetables.field.travelTime": "czas jazdy",
+	"timetables.missingStation": "Rozkład {train}: między {from} a {to} brakuje stacji {station}",
 	"timetables.noStationName": "Rozkład {train}: stacja {index} nie ma nazwy",
 	"timetables.notNumber": "Rozkład {train}: {field} na stacji {station} nie jest liczbą",
 	"timetables.unknownStation": "Rozkład {train}: w projekcie nie ma stacji {station}",
