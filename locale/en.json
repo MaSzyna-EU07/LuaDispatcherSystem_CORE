@@ -22,6 +22,7 @@
 	"circulations.notOnMap": "Timetable {train}: neither its final station {station} nor an end of the scenery towards it is on the map",
 	"circulations.problem": "Circulation {circulation}: {problem}",
 	"circulations.started": "Circulation {circulation} starts with {train} at {time}",
+	"circulations.startsBeforeArrival": "timetable {next} starts before {previous} arrives",
 	"circulations.timetableTwice": "timetable {train} is in circulation {other} too",
 	"circulations.unknownSceneryEnd": "{end} of its start is not an end of the scenery letting the trains in",
 	"circulations.unknownTimetable": "timetable {train} is not in the file",

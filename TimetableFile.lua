@@ -383,6 +383,13 @@ function TimetableFile.check(data, options)
 				problem(Message("circulations.notContinuous", {next = numbers[j], station = tostring(first.name), previousEnd = tostring(last.name), previous = numbers[j - 1]}))
 			end
 		end
+		-- A timetable starting before the one before it arrives: only with the day given, as it starts after it otherwise.
+		local times = TimetableFile.findTimes(timetables, numbers, nil) or {}
+		for j = 2, #times do
+			if times[j].start:getInt() < times[j - 1].arrival:getInt() then
+				problem(Message("circulations.startsBeforeArrival", {next = numbers[j], previous = numbers[j - 1]}))
+			end
+		end
 		local start = type(circulation.start) == "table" and circulation.start or {}
 		if start.trainset ~= nil and (type(start.trainset) ~= "string" or not start.trainset:find("^%s*trainset") or not start.trainset:find("endtrainset%s*$")) then
 			problem(Message("circulations.badTrainset"))

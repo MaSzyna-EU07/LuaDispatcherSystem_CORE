@@ -61,6 +61,14 @@ T.test("the file is checked without the map: the timetables, the circulations an
 	}}
 	local all = texts(TimetableFile.check(data))
 	assert(not all:find("layover"), "a short layover is no problem, e.g. of a metro")
+	-- A timetable starting before the one before it arrives, with its day given.
+	-- R1 arrives at 10:20.
+	local early = {timetables = {R1 = timetable("A", "B", "10:00"), R2 = timetable("B", "A", "10:10+0")}, circulations = {{id = "C", start = {track = "T"}, timetables = {"R1", "R2"}}}}
+	assert(texts(TimetableFile.check(early)) == "Circulation C: timetable R2 starts before R1 arrives", texts(TimetableFile.check(early)))
+	early.timetables.R2.start = "10:23+0"
+	assert(texts(TimetableFile.check(early)) == "", "3 minutes after it: " .. texts(TimetableFile.check(early)))
+	early.timetables.R2.start = "10:10"
+	assert(texts(TimetableFile.check(early)) == "", "without the day: the next day, after it")
 	for i, text in ipairs({
 		"Timetable R4 has no valid start", "Timetable R4 has fewer than two stations", "the kilometer at station A is not a number",
 		"its ID is used twice", "timetable R2 is in circulation C1 too",

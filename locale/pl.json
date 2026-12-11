@@ -22,6 +22,7 @@
 	"circulations.notOnMap": "Rozkład {train}: na mapie nie ma ani jego stacji końcowej {station}, ani końca scenerii w jej stronę",
 	"circulations.problem": "Obieg {circulation}: {problem}",
 	"circulations.started": "Obieg {circulation} zaczyna się od {train} o {time}",
+	"circulations.startsBeforeArrival": "rozkład {next} zaczyna się przed przyjazdem {previous}",
 	"circulations.timetableTwice": "rozkład {train} jest też w obiegu {other}",
 	"circulations.unknownSceneryEnd": "{end} z jego początku nie jest końcem scenerii wpuszczającym pociągi",
 	"circulations.unknownTimetable": "rozkładu {train} nie ma w pliku",
