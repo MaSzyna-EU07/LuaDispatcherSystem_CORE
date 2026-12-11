@@ -60,9 +60,10 @@ T.test("the file is checked without the map: the timetables, the circulations an
 		{id = "C3", start = {trainset = "bad"}, timetables = {}},
 	}}
 	local all = texts(TimetableFile.check(data))
+	assert(not all:find("layover"), "a short layover is no problem, e.g. of a metro")
 	for i, text in ipairs({
 		"Timetable R4 has no valid start", "Timetable R4 has fewer than two stations", "the kilometer at station A is not a number",
-		"Circulation C1: the layover between R1 and R2 at B lasts 5 min", "its ID is used twice", "timetable R2 is in circulation C1 too",
+		"its ID is used twice", "timetable R2 is in circulation C1 too",
 		"timetable R9 is not in the file", "timetable R3 starts at C, not at A, where R2 ends", "Circulation C3: its trainset must start with `trainset`",
 		"Circulation C3: it has no start", "Circulation C3: it has no timetables", "Circulation C1: its start through an end of the scenery needs a trainset",
 	}) do
@@ -79,6 +80,13 @@ T.test("the file is checked without the map: the timetables, the circulations an
 		checkStart = function(start) table.insert(checked, start.track) end,
 	})
 	assert(table.concat(checked, ",") == "R1,T")
+end)
+
+T.test("a trainset is described by the number of its vehicles and the one with the driver, or the first one", function()
+	local ep = "trainset rozklad t1 -0.1 -0.1 node -1 0 b10_1 dynamic pkp\\14xa b10_1 141a 0 passenger 115 0 enddynamic node -1 0 EP07-1036 dynamic pkp\\ep07 4E 4E-EP 0 reardriver 0 0 enddynamic endtrainset"
+	assert(TimetableFile.describeTrainset(ep) == "2 poj., EP07-1036", tostring(TimetableFile.describeTrainset(ep)))
+	assert(TimetableFile.describeTrainset("trainset none t 0 0 node -1 0 SM42-550 dynamic pkp\\sm42 6D 6DA2 0 nobody 3 0 enddynamic endtrainset") == "1 poj., SM42-550")
+	assert(TimetableFile.describeTrainset("trainset x endtrainset") == nil and TimetableFile.describeTrainset(nil) == nil)
 end)
 
 T.test("the file written is the data in a fixed order, and reads back the same", function()

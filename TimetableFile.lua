@@ -11,9 +11,6 @@ local Message = require("lua.core.Message")
 ---A circulation: `{"id": "EN57-1", "start": {"track": ...} or {"sceneryEnd": "<schematic> <exit>"}, with "trainset" maybe, "timetables": [<number>, ...]}`.
 local TimetableFile = {}
 
----The shortest layover between two timetables of a circulation, in minutes: the time to change the cab.
-TimetableFile.MIN_LAYOVER = 10
-
 ---The fields of a station of a timetable which are numbers, in the order they are written.
 TimetableFile.NUMBER_FIELDS = {"km", "speed", "tracks", "travelTime", "stopTime"}
 
@@ -36,6 +33,29 @@ function TimetableFile.parseStart(text)
 		return nil
 	end
 	return result, days ~= "" and tonumber(days) or nil
+end
+
+---Returns a short description of the given trainset (`trainset ... endtrainset`): the number of its vehicles, and the name of the one
+---with the driver, or of the first one, e.g. `"10 poj., EP07-1036'23"`, or `nil` if it has no vehicles.
+---@param trainset string? The trainset.
+---@return string?
+function TimetableFile.describeTrainset(trainset)
+	if type(trainset) ~= "string" then
+		return nil
+	end
+	local count, first, driven = 0, nil, nil
+	-- Each vehicle: `node <range> <range> <name> dynamic <directory> <skin> <type> <offset> <driver> ...`.
+	for name, driver in trainset:gmatch("node%s+%S+%s+%S+%s+(%S+)%s+dynamic%s+%S+%s+%S+%s+%S+%s+%S+%s+(%S+)") do
+		count = count + 1
+		first = first or name
+		if not driven and driver:find("driver$") then
+			driven = name
+		end
+	end
+	if count == 0 then
+		return nil
+	end
+	return string.format("%d poj., %s", count, driven or first)
 end
 
 ---Returns the given start of a timetable written the same way each time, e.g. `"09:40"` for `"9:40"`, or `"06:10+1"`, with the seconds
@@ -181,7 +201,7 @@ end
 
 ---Returns what is wrong with the given data of the file, as far as it can be told without the map: each timetable (see `TimetableFile.checkTimetable()`),
 ---and each circulation: a unique ID, timetables of the file which are in no other circulation, each starting at the station where the one before it ends,
----after a layover of at least `MIN_LAYOVER` minutes, and a start: a track or an end of the scenery, the latter with a trainset, which has
+---and a start: a track or an end of the scenery, the latter with a trainset, which has
 ---the shape of a trainset. The server checks more on the map, through the options: `checkTimetable` for a timetable with its stations,
 ---and `checkStart` for the start of each circulation.
 ---@param data table The data of the file.
@@ -235,14 +255,6 @@ function TimetableFile.check(data, options)
 			local first = next and type(next.stations) == "table" and next.stations[1]
 			if last and first and last.name ~= first.name then
 				problem(Message("circulations.notContinuous", {next = numbers[j], station = tostring(first.name), previousEnd = tostring(last.name), previous = numbers[j - 1]}))
-			end
-		end
-		local times = TimetableFile.findTimes(timetables, numbers, nil) or {}
-		for j = 2, #times do
-			local layover = math.floor((times[j].start:getInt() - times[j - 1].arrival:getInt()) / 60)
-			if layover < TimetableFile.MIN_LAYOVER then
-				local station = timetables[numbers[j]].stations[1].name
-				problem(Message("circulations.shortLayover", {previous = numbers[j - 1], next = numbers[j], station = tostring(station), minutes = layover, needed = TimetableFile.MIN_LAYOVER}))
 			end
 		end
 		local start = type(circulation.start) == "table" and circulation.start or {}

@@ -21,7 +21,6 @@
 	"circulations.notContinuous": "timetable {next} starts at {station}, not at {previousEnd}, where {previous} ends",
 	"circulations.notOnMap": "Timetable {train}: neither its final station {station} nor an end of the scenery towards it is on the map",
 	"circulations.problem": "Circulation {circulation}: {problem}",
-	"circulations.shortLayover": "the layover between {previous} and {next} at {station} lasts {minutes} min, shorter than a cab change ({needed} min)",
 	"circulations.started": "Circulation {circulation} starts with {train} at {time}",
 	"circulations.timetableTwice": "timetable {train} is in circulation {other} too",
 	"circulations.unknownSceneryEnd": "{end} of its start is not an end of the scenery letting the trains in",
