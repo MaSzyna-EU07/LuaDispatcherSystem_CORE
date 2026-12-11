@@ -103,4 +103,34 @@ T.test("the file written is the data in a fixed order, and reads back the same",
 	assert(not TimetableFile.encode({timetables = {}, circulations = {}}):find("trainsets"), "no trainsets without them")
 end)
 
+T.test("the number of a return is the other one of its pair, and the way back has the stations the other way, with the tracks of its ends", function()
+	assert(TimetableFile.getReturnNumber("ROJ11899") == "ROJ10898" and TimetableFile.getReturnNumber("MPE1213") == "MPE2112")
+	assert(TimetableFile.getReturnNumber("R12") == "R13" and TimetableFile.getReturnNumber("X") == nil and TimetableFile.getReturnNumber("R1", "R9") == "R9")
+	local data = {category = "ROJ", stations = {
+		{name = "A", track = "1", travelTime = 0, km = 0, speed = 80},
+		{name = "M", travelTime = 9, stopTime = 2, km = 5},
+		{name = "B", track = "2", travelTime = 7, km = 10},
+	}}
+	local back = TimetableFile.mirror(data, "R1", "4", false)
+	assert(back.stations[1].name == "B" and back.stations[1].track == "4" and back.stations[3].name == "A" and back.stations[3].track == "1")
+	assert(back.stations[2].travelTime == 7 and back.stations[2].stopTime == 2 and back.stations[3].travelTime == 9 and back.category == "ROJ")
+	assert(TimetableFile.readReturn({["return"] = {turnaround = 15, number = "R5"}}) == 15 and select(2, TimetableFile.readReturn({["return"] = {number = "R5"}})) == "R5")
+end)
+
+T.test("a block of commands gives the timetables, each in a circulation with the trainset given right before it, and the other trainsets", function()
+	local commands = TimetableFile.readCommands(table.concat({
+		"# the session",
+		"trainset none t 0 0",
+		"node -1 0 SM42 dynamic a b c 0 headdriver 3 0 enddynamic",
+		"endtrainset",
+		"bc Rem_1",
+		"trainset r t 0 0 node -1 0 EN57 dynamic a b c 0 headdriver 0 0 enddynamic endtrainset",
+		'ttd Rem_4 R1 10:00 {"stations": [{"name": "A"}, {"name": "B", "travelTime": 5}]}',
+	}, "\n"))
+	assert(#commands == 4 and commands[1]:find("^st trainset none") and commands[1]:find("endtrainset$"), tostring(commands[1]))
+	local data = TimetableFile.fromCommands(commands)
+	assert(data.timetables.R1.start == "10:00" and data.circulations[1].id == "R1" and data.circulations[1].start.track == "Rem_4")
+	assert(data.circulations[1].start.trainset:find("EN57") and #data.trainsets == 1 and data.trainsets[1]:find("SM42"))
+end)
+
 T.finish()

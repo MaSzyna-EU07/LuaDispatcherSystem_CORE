@@ -58,6 +58,132 @@ function TimetableFile.describeTrainset(trainset)
 	return string.format("%d poj., %s", count, driven or first)
 end
 
+---Returns the time to turn around and the number given by the field `"return"` of the given timetable data, if any.
+---@param data table The timetable data.
+---@return number?, string?
+function TimetableFile.readReturn(data)
+	local value = data["return"]
+	if type(value) == "number" then
+		return value, nil
+	elseif type(value) == "table" then
+		return tonumber(value.turnaround), value.number
+	end
+	return nil, nil
+end
+
+---Returns a copy of the given timetable data of a train going back the way it has come, see `ReturnTimetables.mirror()`, with the first station
+---on the given track, where the train stands, if it is known, and with the run-around there as given.
+---@param data table The timetable data, as for the command `ttd`.
+---@param track string? The station track the train stands on at its first station.
+---@param runAround boolean Whether the locomotive runs around the train at the first station (see `RunAround`).
+---@return table
+local function restore(data, track, runAround)
+	local copy = {}
+	for key, value in pairs(data) do
+		copy[key] = value
+	end
+	copy.stations = {}
+	for i, station in ipairs(data.stations) do
+		local stationCopy = {}
+		for key, value in pairs(station) do
+			stationCopy[key] = value
+		end
+		copy.stations[i] = stationCopy
+	end
+	copy.stations[1].track = track or copy.stations[1].track
+	copy.stations[1].runAround = runAround or nil
+	return copy
+end
+
+---Returns the number of the return timetable of the given train: the given one, or the other number of its pair. The letters stay,
+---the first two digits, which tell the regions where the train starts and ends, swap (`X0` and `XX` go into each other, X being 1-9),
+---and the last digit changes its parity, as the trains of the two directions have numbers of different parity: e.g. `MPE1213` and `MPE2112`,
+---`ROJ11899` and `ROJ10898`. A number of fewer than three digits only changes its parity. Returns `nil` if the number has no digits to pair
+---and none is given.
+---@param timetableID string The timetable ID of the train.
+---@param given string? The number given by the timetable.
+---@return string?
+function TimetableFile.getReturnNumber(timetableID, given)
+	if given then
+		return given
+	end
+	local letters, digits, rest = timetableID:match("^(%D*)(%d+)(.*)$")
+	if not digits then
+		return nil
+	end
+	if #digits >= 3 then
+		local first, second = digits:sub(1, 1), digits:sub(2, 2)
+		if second == "0" then
+			second = first
+		elseif first == second then
+			second = "0"
+		else
+			first, second = second, first
+		end
+		digits = first .. second .. digits:sub(3)
+	end
+	-- Only the last digit changes, so nothing is carried: an even one goes up by one, an odd one down.
+	local last = tonumber(digits:sub(-1))
+	digits = digits:sub(1, -2) .. tostring(last % 2 == 0 and last + 1 or last - 1)
+	return letters .. digits .. rest
+end
+
+---Returns the timetable data of the way back of the given one, from its final station to its first one: the stations in the opposite order,
+---each with its stop, the travel times between them as on the way there, and their kilometers. The speed of each section stays on it:
+---as it applies before the station (see `TimetableEntry.speed`), it moves to the other end of the section, and so does the number of tracks,
+---which applies after it (see `TimetableEntry.tracks`). The first station has the given track, where the train stands, and the final one
+---the track of the first station of the given timetable; the stations between have no track, as the trains of the other direction often stop
+---on other ones. The header stays, and the field `"return"` gives the train its return back, under the number it has now, and keeps the given
+---data in its field `original`: the way back of a way back is that data again, with all its tracks (see `restore()`), rather than a mirror
+---of a mirror, which would have lost the tracks of the stations between.
+---@param data table The timetable data, as for the command `ttd`.
+---@param timetableID string The timetable ID of the train now, the number of the return of its return.
+---@param track string? The station track the train stands on at its final station.
+---@param runAround boolean Whether the locomotive runs around the train at the first station (see `RunAround` of the server).
+---@return table
+function TimetableFile.mirror(data, timetableID, track, runAround)
+	local original = type(data["return"]) == "table" and data["return"].original
+	if original then
+		return restore(original, track, runAround)
+	end
+	local stations = data.stations
+	local n = #stations
+	-- The speed of the section up to each station, and the number of tracks past it, carried on where they are not given.
+	local sectionSpeeds, sectionTracks = {}, {}
+	for j = 1, n do
+		sectionSpeeds[j] = stations[j].speed or sectionSpeeds[j - 1]
+		sectionTracks[j] = stations[j].tracks or sectionTracks[j - 1]
+	end
+	local mirrored = {}
+	local lastSpeed, lastTracks = nil, nil
+	for i = 1, n do
+		local j = n + 1 - i
+		local original = stations[j]
+		local station = {name = original.name, km = original.km}
+		if i > 1 then
+			station.travelTime = stations[j + 1].travelTime
+		end
+		if i > 1 and i < n then
+			station.stopTime = original.stopTime
+		end
+		-- The section from this station on the way back is the one up to the next one on the way there.
+		local speed = i == 1 and sectionSpeeds[n] or sectionSpeeds[j + 1]
+		if speed ~= lastSpeed then
+			station.speed, lastSpeed = speed, speed
+		end
+		local tracks = j > 1 and sectionTracks[j - 1] or nil
+		if tracks and tracks ~= lastTracks then
+			station.tracks, lastTracks = tracks, tracks
+		end
+		table.insert(mirrored, station)
+	end
+	mirrored[1].track = track
+	mirrored[1].runAround = runAround or nil
+	mirrored[n].track = stations[1].track
+	local turnaround = TimetableFile.readReturn(data)
+	return {category = data.category, name = data.name, line = data.line, stations = mirrored, ["return"] = {turnaround = turnaround, number = timetableID, original = data}}
+end
+
 ---Returns the given start of a timetable written the same way each time, e.g. `"09:40"` for `"9:40"`, or `"06:10+1"`, with the seconds
 ---only if there are any, or the given text as it is if it is not a valid start (see `TimetableFile.parseStart()`).
 ---@param text any The start.
@@ -273,6 +399,85 @@ function TimetableFile.check(data, options)
 		end
 	end
 	return problems
+end
+
+---Returns the commands of the given text, as the client reads them: each line a command, a trainset on several lines joined into one `st`
+---command; empty lines and the ones starting with `#` are skipped.
+---@param text string The text.
+---@return string[]
+function TimetableFile.readCommands(text)
+	local commands, trainset = {}, nil
+	for line in (text:gsub("\r", "") .. "\n"):gmatch("([^\n]*)\n") do
+		line = _Utils.strTrim(line)
+		if line:find("^trainset") and line:find("endtrainset$") then
+			-- A whole trainset in one line.
+			table.insert(commands, "st " .. line)
+		elseif line:find("^trainset") then
+			trainset = line
+		elseif line == "endtrainset" and trainset then
+			table.insert(commands, "st " .. trainset .. " endtrainset")
+			trainset = nil
+		elseif line ~= "" and not line:find("^#") then
+			if trainset then
+				trainset = trainset .. " " .. line
+			else
+				table.insert(commands, line)
+			end
+		end
+	end
+	return commands
+end
+
+---Returns the data of the file of the timetables made of the given commands pasted into the client at the start of a session (`st`, `ttd`, `spe`):
+---each `ttd` and `spe` gives a timetable and a circulation of it alone, starting on its track or at its end of the scenery, with the trainset
+---given right before `ttd`, or right after `spe`, as the blocks are written so. The trainsets given to no timetable, e.g. of a shunting
+---locomotive, go to `trainsets`. The other commands, e.g. `bc`, are left out.
+---@param commands string[] The commands.
+---@return table
+function TimetableFile.fromCommands(commands)
+	local data = {version = 1, timetables = {}, circulations = {}, trainsets = {}}
+	-- The trainsets not taken yet, in their order, and the circulation started by `spe` last, which takes the trainset right after it.
+	local trainsets, pendingEntry, previous = {}, nil, nil
+	for i, command in ipairs(commands) do
+		local name, rest = command:match("^(%S+)%s*(.*)$")
+		local trainsetBefore = previous == "st" and not pendingEntry and #trainsets > 0
+		if name == "st" then
+			if pendingEntry then
+				pendingEntry.start.trainset = rest
+				pendingEntry = nil
+			else
+				table.insert(trainsets, rest)
+			end
+		elseif name == "ttd" then
+			local track, number, time, timetable = rest:match("^(%S+)%s+(%S+)%s+(%S+)%s+(.+)$")
+			if track then
+				local timetableData = json.decode(timetable)
+				timetableData.start = time
+				data.timetables[number] = timetableData
+				table.insert(data.circulations, {id = number, start = {track = track, trainset = trainsetBefore and table.remove(trainsets) or nil}, timetables = {number}})
+			end
+			pendingEntry = nil
+		elseif name == "spe" then
+			local schematic, exitID, number, time, timetable = rest:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%S+)%s+(.+)$")
+			if schematic then
+				local timetableData = json.decode(timetable)
+				timetableData.start = time
+				data.timetables[number] = timetableData
+				pendingEntry = {id = number, start = {sceneryEnd = schematic .. " " .. exitID}, timetables = {number}}
+				table.insert(data.circulations, pendingEntry)
+			end
+		else
+			pendingEntry = nil
+		end
+		previous = name
+	end
+	for i, trainset in ipairs(trainsets) do
+		table.insert(data.trainsets, trainset)
+	end
+	if #data.trainsets == 0 then
+		data.trainsets = nil
+	end
+	return data
 end
 
 ---The keys of a timetable and of a station of it in the order they are written, see `TimetableFile.encode()`. The other keys come after them,
