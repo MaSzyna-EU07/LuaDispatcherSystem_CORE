@@ -130,6 +130,7 @@
 	"runAround.planned": "zaplanowany przez {first} i {second}",
 	"runAround.started": "rozpoczęty, przez {first} i {second}",
 	"runAround.stopped": "Przerwano objazd pociągu {train} na {track}",
+	"schematic.noCircuits": "{schematic}: w scenerii nie ma odcinka izolowanego dla {tracks}: pociągi na nich nie są widoczne, a przebiegi przez nie się nie zwalniają",
 	"schematic.reloaded": "{schematic}: schemat wczytany ponownie",
 	"timetables.field.km": "kilometr",
 	"timetables.field.speed": "prędkość",
