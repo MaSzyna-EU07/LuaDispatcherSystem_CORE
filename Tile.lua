@@ -60,6 +60,8 @@ function Tile:new(schematic, x, y)
 	self.maxSpeedMinus = math.huge -- Maximum speed for this Tile when the switch on this Tile is set to `false` ("-"), or when a double switch is set to a curve. Is `math.huge` if no limit is specified.
 	self.trainTarget = false -- Whether this Tile can be used as a target for train paths.
 	self.shuntTarget = false -- Whether this Tile can be used as a target for shunting paths.
+	self.parkingTrack = false -- Whether the track of this Tile is a parking track: a train of a circulation with a long layover is parked there (see `Parking` of the server).
+	self.parkingCarrier = nil -- The carrier whose trains alone are parked on the parking track of this Tile, e.g. "KM"; none for a track of nobody, where any train is.
 	self.targetW24 = false -- Whether this Tile's target will make its pathfinding semaphore display a W24 signal.
 	self.forbidTrain = false -- Whether this Tile is excluded from pathfinding train signals.
 	self.forbidShunt = false -- Whether this Tile is excluded from pathfinding shunting signals.
@@ -654,6 +656,8 @@ function Tile:serialize()
 		maxSpeedMinus = self.maxSpeedMinus ~= math.huge and self.maxSpeedMinus or nil,
 		trainTarget = self.trainTarget or nil,
 		shuntTarget = self.shuntTarget or nil,
+		parkingTrack = self.parkingTrack or nil,
+		parkingCarrier = self.parkingCarrier,
 		targetW24 = self.targetW24 or nil,
 		forbidTrain = self.forbidTrain or nil,
 		forbidShunt = self.forbidShunt or nil,
@@ -714,6 +718,8 @@ function Tile:deserialize(t)
 	self.maxSpeedMinus = t.maxSpeedMinus or math.huge
 	self.trainTarget = t.trainTarget == true
 	self.shuntTarget = t.shuntTarget == true
+	self.parkingTrack = t.parkingTrack == true
+	self.parkingCarrier = t.parkingCarrier
 	self.targetW24 = t.targetW24 == true
 	self.forbidTrain = t.forbidTrain == true
 	self.forbidShunt = t.forbidShunt == true

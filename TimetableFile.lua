@@ -8,13 +8,18 @@ local Message = require("lua.core.Message")
 ---`{"version": 1, "timetables": {<number>: <timetable>}, "circulations": [<circulation>], "trainsets": [<trainset>]}`.
 ---A timetable is the data of the command `ttd`, with its start: `"09:40"`, or `"06:10+1"` for the given number of days after the first timetable
 ---of its circulation. Without the days, a timetable starts on the first day it can after the arrival of the timetable before it.
----A circulation: `{"id": "EN57-1", "start": {"track": ...} or {"sceneryEnd": "<schematic> <exit>"}, with "trainset" maybe, "timetables": [<number>, ...]}`.
+---A circulation: `{"id": "EN57-1", "start": {"track": ...} or {"sceneryEnd": "<schematic> <exit>"}, with "trainset" maybe, "timetables": [<number>, ...]}`,
+---and optionally `"parking"`: from how many minutes of a layover its train is parked (see `TimetableFile.PARKING_DEFAULT`), 0 for never,
+---and `"carrier"`: the carrier of its train, e.g. "KM", whose parking tracks it may use besides the ones of nobody.
 local TimetableFile = {}
 
 ---The fields of a station of a timetable which are numbers, in the order they are written.
 TimetableFile.NUMBER_FIELDS = {"km", "speed", "tracks", "travelTime", "stopTime"}
 
 ---@alias TimetableTimes {start: Time, arrival: Time}[]
+
+---From how many minutes of a layover the train of a circulation is parked, if the circulation does not say (see `Parking` of the server).
+TimetableFile.PARKING_DEFAULT = 30
 
 ---Reads the start of a timetable: the time of day, and the number of days after the first timetable of its circulation, if given.
 ---Returns `nil` if it is not valid.
@@ -390,6 +395,9 @@ function TimetableFile.check(data, options)
 				problem(Message("circulations.startsBeforeArrival", {next = numbers[j], previous = numbers[j - 1]}))
 			end
 		end
+		if circulation.parking ~= nil and (type(circulation.parking) ~= "number" or circulation.parking < 0) then
+			problem(Message("circulations.badParking"))
+		end
 		local start = type(circulation.start) == "table" and circulation.start or {}
 		if start.trainset ~= nil and (type(start.trainset) ~= "string" or not start.trainset:find("^%s*trainset") or not start.trainset:find("endtrainset%s*$")) then
 			problem(Message("circulations.badTrainset"))
@@ -491,7 +499,7 @@ end
 ---in alphabetical order.
 local TIMETABLE_KEYS = {"start", "category", "name", "line", "return", "stations"}
 local STATION_KEYS = {"name", "track", "km", "speed", "tracks", "travelTime", "stopTime", "runAround"}
-local CIRCULATION_KEYS = {"id", "start", "timetables"}
+local CIRCULATION_KEYS = {"id", "carrier", "parking", "start", "timetables"}
 local START_KEYS = {"track", "sceneryEnd", "trainset"}
 
 ---Returns the given value as JSON, the keys of an object in the given order and then the other ones in alphabetical order, so that the file

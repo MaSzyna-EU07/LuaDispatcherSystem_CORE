@@ -40,5 +40,7 @@ local TrainWaitReason = {
 	CANNOT_GO_ON = 16,
 	-- The driver of the train cannot be told to change the cab, so the train cannot go the other way.
 	CAB_PROBLEM = 17,
+	-- The train is parked on the track named, or goes there or back, during a long layover, and comes back at the time given.
+	PARKED = 18,
 }
 return TrainWaitReason
