@@ -6,6 +6,7 @@ local Speed = require("lua.core.Enums.Speed")
 local PathMode = require("lua.core.Enums.PathMode")
 local BlockadeDirection = require("lua.core.Enums.BlockadeDirection")
 local NotificationColor = require("lua.core.Enums.NotificationColor")
+local SemaphoreType = require("lua.core.Enums.SemaphoreType")
 local Protocol = require("lua.core.Protocol")
 local Tile = require("lua.core.Tile")
 
@@ -175,6 +176,19 @@ T.test("an enum value which may be missing, as the reason of a train status, is 
 		assert(Protocol.decodeOptionalEnum(Protocol.encodeOptionalEnum(value)) == value, name)
 	end
 	assert(Protocol.encodeOptionalEnum(nil) == 0xFF and Protocol.decodeOptionalEnum(0xFF) == nil)
+end)
+
+T.test("flags and enum values are read back, an unknown enum byte is none, and no object has the ID 0", function()
+	assert(Protocol.encodeFlag(true) == 1 and Protocol.encodeFlag(false) == 0 and Protocol.encodeFlag(nil) == 0)
+	assert(Protocol.decodeFlag(1) == true and Protocol.decodeFlag(0) == false)
+	for i, enum in ipairs({BlockadeDirection, SemaphoreType}) do
+		for name, value in pairs(enum) do
+			assert(Protocol.decodeEnum(enum, Protocol.encodeEnum(enum, value)) == value, name)
+		end
+	end
+	assert(Protocol.decodeEnum(BlockadeDirection, 7) == nil)
+	assert(not pcall(Protocol.encodeEnum, SemaphoreType, 7), "not a value of the enum")
+	assert(Protocol.NO_ID[1] == 0 and Protocol.NO_ID[2] == 0)
 end)
 
 T.test("a station track is written with the word for a track, and read back, while another name is no station track", function()

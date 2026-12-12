@@ -29,6 +29,7 @@
 	"circulations.unknownSceneryEnd": "{end} z jego początku nie jest końcem scenerii wpuszczającym pociągi",
 	"circulations.unknownTimetable": "rozkładu {train} nie ma w pliku",
 	"circulations.unknownTrack": "toru {track} z jego początku nie ma",
+	"command.invalid": "Nie wykonano polecenia `{command}`: {problem}",
 	"command.noTimetable": "Nie znaleziono rozkładu",
 	"command.notSent": "Nie wysłano polecenia `{command}`: {problem}",
 	"command.seed": "Ziarno losowania: {seed}",

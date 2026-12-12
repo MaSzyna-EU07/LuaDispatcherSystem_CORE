@@ -29,6 +29,7 @@
 	"circulations.unknownSceneryEnd": "{end} of its start is not an end of the scenery letting the trains in",
 	"circulations.unknownTimetable": "timetable {train} is not in the file",
 	"circulations.unknownTrack": "track {track} of its start does not exist",
+	"command.invalid": "Command `{command}` has not been executed: {problem}",
 	"command.noTimetable": "No timetable found! :(",
 	"command.notSent": "Command `{command}` not sent: {problem}",
 	"command.seed": "Random seed: {seed}",

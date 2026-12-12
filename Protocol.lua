@@ -168,6 +168,9 @@ Protocol.NOTIFICATION_COLORS = {
 
 ---The number sent instead of a time when there is none.
 Protocol.NO_TIME = 0xFFFFFF
+---The two bytes of the ID of no object, e.g. of no timetable of a vehicle (`SET_VEHICLE_TIMETABLE`): the IDs of the objects start at `1`.
+---Not to be changed.
+Protocol.NO_ID = {0, 0}
 
 local SPEED_DIM = 0xFD
 local SPEED_VMAX = 0xFE
@@ -414,6 +417,47 @@ end
 function Protocol.decodeStationTrack(text)
     local station, track = text:match("^(.+), tor (%S+)$")
     return station, track
+end
+
+---Returns the byte of a flag: `1` if it is set, `0` otherwise.
+---@param flag boolean? The flag.
+---@return integer
+function Protocol.encodeFlag(flag)
+    return flag and 1 or 0
+end
+
+---Returns the flag of the given byte, see `Protocol.encodeFlag()`.
+---@param byte integer The byte.
+---@return boolean
+function Protocol.decodeFlag(byte)
+    return byte == 1
+end
+
+---Returns the byte of a value of the given enum, e.g. a `BlockadeDirection` or a `SemaphoreType`: the value itself.
+---Raises an error if it is not a value of that enum, as the client would read something else.
+---@param enum table<string, integer> The enum.
+---@param value integer The value.
+---@return integer
+function Protocol.encodeEnum(enum, value)
+    for name, v in pairs(enum) do
+        if v == value then
+            return value
+        end
+    end
+    error(string.format("%s is not a value of the enum", tostring(value)))
+end
+
+---Returns the value of the given enum of the given byte, or `nil` if it has no such value, see `Protocol.encodeEnum()`.
+---@param enum table<string, integer> The enum.
+---@param byte integer The byte.
+---@return integer?
+function Protocol.decodeEnum(enum, byte)
+    for name, v in pairs(enum) do
+        if v == byte then
+            return byte
+        end
+    end
+    return nil
 end
 
 ---Returns the byte of a value of an enum which may be missing, e.g. the reason of a train status (`SET_TRAIN_STATUS`), where none
