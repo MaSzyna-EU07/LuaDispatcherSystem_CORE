@@ -1,5 +1,7 @@
 local Class = require("lua.core.class")
 local TimetableStopState = require("lua.core.Enums.TimetableStopState")
+local Utils = require("lua.core.utils")
+local TimeUtils = require("lua.core.Utils.TimeUtils")
 
 ---A timetable of a single train: its stations with planned and actual times, and the train's progress through them.
 ---
@@ -228,19 +230,19 @@ function Timetable:examine()
     _Log.write("-------------------------|-------|-------|-----|-------|-------|-----|-------|-------|-------|-------")
     for i, station in ipairs(self.stations) do
         local strCurrent = self.currentStation == i and ">>>" or "   "
-        local strStation = _Utils.strPad(station.name, 20)
-        local strArr = _Utils.strPad(station.arrival and _Time.timeToStrRJ(station.arrival) or "  |  ", 7)
-        local strArrAct = _Utils.strPad(station.arrivalAct and _Time.timeToStrRJ(station.arrivalAct) or "", 7)
+        local strStation = Utils.strPad(station.name, 20)
+        local strArr = Utils.strPad(station.arrival and TimeUtils.timeToStr(station.arrival, true) or "  |  ", 7)
+        local strArrAct = Utils.strPad(station.arrivalAct and TimeUtils.timeToStr(station.arrivalAct, true) or "", 7)
         local arrDelay = station.arrival and station.arrivalAct and (station.arrivalAct - station.arrival):getInt()
-        local strArrDelay = _Utils.strPad(arrDelay and (arrDelay >= 60 and "+" .. math.floor(arrDelay / 60) or tostring(math.floor(arrDelay / 60))) or "", 5)
-        local strDep = _Utils.strPad(station.departure and _Time.timeToStrRJ(station.departure) or "", 7)
-        local strDepAct = _Utils.strPad(station.departureAct and _Time.timeToStrRJ(station.departureAct) or "", 7)
+        local strArrDelay = Utils.strPad(arrDelay and (arrDelay >= 60 and "+" .. math.floor(arrDelay / 60) or tostring(math.floor(arrDelay / 60))) or "", 5)
+        local strDep = Utils.strPad(station.departure and TimeUtils.timeToStr(station.departure, true) or "", 7)
+        local strDepAct = Utils.strPad(station.departureAct and TimeUtils.timeToStr(station.departureAct, true) or "", 7)
         local depDelay = station.departure and station.departureAct and (station.departureAct - station.departure):getInt()
-        local strDepDelay = _Utils.strPad(depDelay and (depDelay >= 60 and "+" .. math.floor(depDelay / 60) or tostring(math.floor(depDelay / 60))) or "", 5)
-        local strTrack = _Utils.strPad(station.track or "", 5)
-        local strSpeed = _Utils.strPad(station.speed and tostring(station.speed) or "", 5)
-        local strKm = _Utils.strPad(station.km and tostring(station.km) or "", 7)
-        local strTracks = _Utils.strPad(station.tracks and tostring(station.tracks) or "", 5)
+        local strDepDelay = Utils.strPad(depDelay and (depDelay >= 60 and "+" .. math.floor(depDelay / 60) or tostring(math.floor(depDelay / 60))) or "", 5)
+        local strTrack = Utils.strPad(station.track or "", 5)
+        local strSpeed = Utils.strPad(station.speed and tostring(station.speed) or "", 5)
+        local strKm = Utils.strPad(station.km and tostring(station.km) or "", 7)
+        local strTracks = Utils.strPad(station.tracks and tostring(station.tracks) or "", 5)
         _Log.write(string.format("%s %s |%s|%s|%s|%s|%s|%s| %s | %s |%s| %s", strCurrent, strStation, strArr, strArrAct, strArrDelay, strDep, strDepAct, strDepDelay, strTrack, strSpeed, strKm, strTracks))
     end
     _Log.write("========================================================================================================")

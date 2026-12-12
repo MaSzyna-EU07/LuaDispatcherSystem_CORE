@@ -165,5 +165,6 @@
 	"train.waitsToo": "Train {train} waits at {station} to let {other} pass too",
 	"train.wrongWayCabChange": "Train {train} stands the wrong way: its driver changes the cab",
 	"train.wrongWayCannotTell": "Train {train} stands the wrong way, but its driver cannot be told to change the cab: {problem}",
-	"train.wrongWayNoCab": "Train {train} stands the wrong way, and no driver's cab leads it the other way: turn it by hand"
+	"train.wrongWayNoCab": "Train {train} stands the wrong way, and no driver's cab leads it the other way: turn it by hand",
+	"trainset.description": "{count} veh., {vehicle}"
 }

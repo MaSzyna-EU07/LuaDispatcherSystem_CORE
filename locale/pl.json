@@ -165,5 +165,6 @@
 	"train.waitsToo": "Pociąg {train} czeka na stacji {station}, przepuszczając również {other}",
 	"train.wrongWayCabChange": "Pociąg {train} stoi odwrotnie: maszynista zmienia kabinę",
 	"train.wrongWayCannotTell": "Pociąg {train} stoi odwrotnie, ale maszynisty nie da się poprosić o zmianę kabiny: {problem}",
-	"train.wrongWayNoCab": "Pociąg {train} stoi odwrotnie, a żadna kabina nie prowadzi go w drugą stronę: obróć go ręcznie"
+	"train.wrongWayNoCab": "Pociąg {train} stoi odwrotnie, a żadna kabina nie prowadzi go w drugą stronę: obróć go ręcznie",
+	"trainset.description": "{count} poj., {vehicle}"
 }

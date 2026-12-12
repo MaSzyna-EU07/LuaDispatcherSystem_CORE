@@ -7,6 +7,8 @@ local Severity = require("lua.core.Utils.LogSeverity")
 local PathMode = require("lua.core.Enums.PathMode")
 local SemaphoreType = require("lua.core.Enums.SemaphoreType")
 local Speed = require("lua.core.Enums.Speed")
+local Utils = require("lua.core.utils")
+local DirUtils = require("lua.core.Utils.DirUtils")
 
 ---@class Pathfinder : Class
 ---@overload fun(start: Tile, target: Tile): Pathfinder
@@ -109,9 +111,9 @@ end
 ---Creates the initial possibility starting from this Pathfinder's first tile.
 ---@private
 function Pathfinder:createInitialPossibility()
-    assert(_Utils.tableIsEmpty(self.tiles), "Attempted to create initial possibilities for a non-empty pathfinder!")
+    assert(Utils.tableIsEmpty(self.tiles), "Attempted to create initial possibilities for a non-empty pathfinder!")
     local dir = assert(self.start:getSemaphoreDirection() or self.start:getWarpExitDirection(), string.format("First tile %s must be a semaphore or an exit! (if you're reading this that means it isn't lol)", self.start:getLocation()))
-    local dirFrom = _Dir.invertDir(dir)
+    local dirFrom = DirUtils.invertDir(dir)
     self:setEntry(self.start, dirFrom, {cost = {base = 0, heuristic = self:getHeuristic(self.start), total = self:getHeuristic(self.start)}, explored = false, speed = math.huge, w24 = not self.start.semaphoreNoW24, dirFrom = dirFrom})
 end
 
@@ -173,10 +175,9 @@ function Pathfinder:exploreTile(tile, dirFrom)
     local directions = tile:getPossibleTrackDirections(dirFrom)
     for i, direction in ipairs(directions) do
         local nextTile = tile:getNeighbor(direction)
-        local nextDirFrom = _Dir.invertDir(direction)
+        local nextDirFrom = DirUtils.invertDir(direction)
         local existingEntry = self:getEntry(nextTile, nextDirFrom)
-        -- A semaphore of this direction starts the part of the route under its signal.
-        local boundary = nextTile and nextTile:isSemaphore() and nextTile:getSemaphoreDirection() == direction and (self.mode == PathMode.SHUNT or nextTile.semaphoreType ~= SemaphoreType.TM)
+        local boundary = nextTile and self:isBoundary(nextTile, direction)
         local w24 = entry.w24
         if nextTile and boundary then
             w24 = not nextTile.semaphoreNoW24
@@ -184,7 +185,7 @@ function Pathfinder:exploreTile(tile, dirFrom)
         -- Explored entries are final. Reopening one would change the parent of an entry which may already have descendants,
         -- and that can create a cycle in the chain which `:getPath()` follows.
         -- A tile which needs the W24 sign is not entered under the signal of a semaphore which has none.
-        if nextTile and not (existingEntry and existingEntry.explored) and (w24 or not nextTile.targetW24) and self:canEnterTile(nextTile, tile) then
+        if nextTile and not (existingEntry and existingEntry.explored) and nextTile:isTargetForW24(w24) and self:canEnterTile(nextTile, tile) then
             -- Check the maximum speed for the PREVIOUS tile, as we don't know where we'll go from the tile we are stepping on.
             -- A speed restriction stays in force until the next semaphore.
             local speed = math.min(entry.speed, tile:getSpeedForDirections(dirFrom, direction))
@@ -293,6 +294,15 @@ function Pathfinder:canEnterTile(tile, prevTile)
     return true
 end
 
+---Returns whether the given tile, gone through in the given direction, starts the part of the route under the signal of its semaphore,
+---i.e. ends an itinerary: a semaphore of that direction, but not a shunting one (Tm) for a train, as a train does not keep to it.
+---@param tile Tile The tile.
+---@param direction integer The direction the tile is left in.
+---@return boolean
+function Pathfinder:isBoundary(tile, direction)
+    return tile:isSemaphore() and tile:getSemaphoreDirection() == direction and (self.mode == PathMode.SHUNT or tile.semaphoreType ~= SemaphoreType.TM)
+end
+
 ---Returns the already calculated path to the following tile entered from the specified direction.
 ---If the direction is not specified, the cheapest way of reaching that tile found so far is used.
 ---Returns `nil` if the specified tile hasn't been explored and as such found a way to,
@@ -302,10 +312,9 @@ end
 ---@return Path?
 function Pathfinder:getPath(tile, dirFrom)
     dirFrom = dirFrom or self:getBestDirFrom(tile)
-    if not self:getEntry(tile, dirFrom) then
+    if not dirFrom or not self:getEntry(tile, dirFrom) then
         return
     end
-    ---@cast dirFrom integer
     -- Work our way backwards.
     ---@type Path
     local path = {}
@@ -324,7 +333,7 @@ function Pathfinder:getPath(tile, dirFrom)
             return
         end
         visited[entry] = true
-        table.insert(path, 1, {tile = curTile, dir1 = curDirFrom, dir2 = path[1] and _Dir.invertDir(path[1].dir1)})
+        table.insert(path, 1, {tile = curTile, dir1 = curDirFrom, dir2 = path[1] and DirUtils.invertDir(path[1].dir1)})
         -- Only the starting entry has no previous entry. The path can pass through the starting tile again in a different direction.
         if not entry.prevDirFrom then
             break
@@ -342,7 +351,7 @@ end
 ---Extends the specified path to the next semaphore.
 ---@param path Path The path to be extended.
 function Pathfinder:extendPath(path)
-    local follower = TrackFollower(path[#path].tile, _Dir.invertDir(path[#path].dir1))
+    local follower = TrackFollower(path[#path].tile, DirUtils.invertDir(path[#path].dir1))
     follower:setPathRecording(true)
     follower:stepUntil(function(tile) return tile ~= self.start and tile:isSemaphore() and (tile:getSemaphoreDirection() == follower.direction or (self.mode == PathMode.SHUNT and not tile.semaphoreAllowShunt and tile:getSemaphoreDirection() ~= follower.direction)) end)
     -- Add the traversed tiles to the path.
@@ -381,7 +390,7 @@ function Pathfinder:getItineraries(path)
     local itinerarySemaphoreNoW24 = false
     -- Iterate through all tiles.
     for i, node in ipairs(path) do
-        local boundary = node.tile:isSemaphore() and node.tile:getSemaphoreDirection() == node.dir2 and (self.mode == PathMode.SHUNT or node.tile.semaphoreType ~= SemaphoreType.TM)
+        local boundary = node.dir2 ~= nil and self:isBoundary(node.tile, node.dir2)
         -- If we are at the end of an itinerary, the previous itinerary gets its next semaphore assigned.
         if (boundary or i == #path) and i > 1 then
             itineraries[#itineraries]:setNext(not node.tile.semaphoreOwnShield and node.tile.semaphoreID or Pathfinder.getSpeedAtEnd(node.tile))

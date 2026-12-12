@@ -103,8 +103,9 @@ end)
 
 T.test("a trainset is described by the number of its vehicles and the one with the driver, or the first one", function()
 	local ep = "trainset rozklad t1 -0.1 -0.1 node -1 0 b10_1 dynamic pkp\\14xa b10_1 141a 0 passenger 115 0 enddynamic node -1 0 EP07-1036 dynamic pkp\\ep07 4E 4E-EP 0 reardriver 0 0 enddynamic endtrainset"
-	assert(TimetableFile.describeTrainset(ep) == "2 poj., EP07-1036", tostring(TimetableFile.describeTrainset(ep)))
-	assert(TimetableFile.describeTrainset("trainset none t 0 0 node -1 0 SM42-550 dynamic pkp\\sm42 6D 6DA2 0 nobody 3 0 enddynamic endtrainset") == "1 poj., SM42-550")
+	local description = TimetableFile.describeTrainset(ep)
+	assert(description and description:render("pl") == "2 poj., EP07-1036" and tostring(description) == "2 veh., EP07-1036", tostring(description))
+	assert(tostring(TimetableFile.describeTrainset("trainset none t 0 0 node -1 0 SM42-550 dynamic pkp\\sm42 6D 6DA2 0 nobody 3 0 enddynamic endtrainset")) == "1 veh., SM42-550")
 	assert(TimetableFile.describeTrainset("trainset x endtrainset") == nil and TimetableFile.describeTrainset(nil) == nil)
 end)
 

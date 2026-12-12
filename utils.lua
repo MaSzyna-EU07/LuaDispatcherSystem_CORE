@@ -223,6 +223,14 @@ function utils.emptyTable(t)
 	end
 end
 
+---Returns the given value if it is a table, and an empty table otherwise, e.g. for a field of data read from a file which may be missing
+---or of another type.
+---@param value any The value.
+---@return table
+function utils.asTable(value)
+	return type(value) == "table" and value or {}
+end
+
 ---Returns `true` if the table does not contain any keys.
 ---@param t table The potentially empty table.
 ---@return boolean

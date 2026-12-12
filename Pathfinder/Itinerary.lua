@@ -3,6 +3,7 @@ local Speed = require("lua.core.Enums.Speed")
 local SpeedUtils = require("lua.core.Utils.SpeedUtils")
 local BlockadeDirection = require("lua.core.Enums.BlockadeDirection")
 local Message = require("lua.core.Message")
+local Utils = require("lua.core.utils")
 
 ---A tile-agnostic class which is the result of pathfinding.
 ---Itineraries are currently fully transient; this might change in the future but without compromising the automation (i.e. caching is a viable option).
@@ -143,17 +144,15 @@ function Itinerary:getProblems()
             local text = semaphore and Message("itinerary.reservedBy", {track = trackID, semaphore = semaphore.id}) or Message("itinerary.reserved", {track = trackID})
             table.insert(problems, {text = text, tiles = tiles})
         elseif track.occupied and self.speed ~= Speed.MS2 then
-            -- Only the tracks of the server know their trains.
-            ---@diagnostic disable-next-line: undefined-field
-            local train = track.getTimetable and track:getTimetable()
-            local text = train and train ~= "none" and Message("itinerary.occupiedBy", {track = trackID, train = train}) or Message("itinerary.occupied", {track = trackID})
+            local train = _Obj:getTrackTrain(track)
+            local text = train and Message("itinerary.occupiedBy", {track = trackID, train = train}) or Message("itinerary.occupied", {track = trackID})
             table.insert(problems, {text = text, tiles = tiles})
         end
     end
     -- We cannot switch a switch when a train is under it.
     -- This only really matters for shunting, but absolutely shouldn't be neglected.
     -- All switches of the route are checked, also the ones drawn without a track ID: only their track cannot be checked.
-    for i, switchID in ipairs(_Utils.tableGetSortedKeys(self.switches)) do
+    for i, switchID in ipairs(Utils.tableGetSortedKeys(self.switches)) do
         local trackID = self.switchesToTracks[switchID]
         local switch = _Obj:assertGetSwitch(switchID)
         local tiles = {self.switchTiles[switchID]}
@@ -228,7 +227,7 @@ function Itinerary:dispatch()
         prev = track
     end
     -- Switch all switches, in the order of their IDs, so that the simulator gets the same events each time.
-    for i, switch in ipairs(_Utils.tableGetSortedKeys(self.switches)) do
+    for i, switch in ipairs(Utils.tableGetSortedKeys(self.switches)) do
         _Obj:assertGetSwitch(switch):setState(self.switches[switch])
     end
     -- Dispatch the semaphore.
@@ -241,9 +240,9 @@ end
 function Itinerary:examine()
     _Log.write("Itinerary information:")
     _Log.write(" - Semaphore: " .. self.semaphore .. " (speed: " .. tostring(self.speed) .. ", W24: " .. tostring(self.w24) .. ", W26: " .. tostring(self.w26) .. ", next: " .. tostring(self.next) .. ")")
-    _Log.write(" - Tracks: " .. table.concat(_Utils.tableGetSortedKeys(self.tracks), ", "))
+    _Log.write(" - Tracks: " .. table.concat(Utils.tableGetSortedKeys(self.tracks), ", "))
     _Log.write(" - Switches:")
-    for i, switch in ipairs(_Utils.tableGetSortedKeys(self.switches)) do
+    for i, switch in ipairs(Utils.tableGetSortedKeys(self.switches)) do
         _Log.write("   - " .. switch .. (self.switches[switch] and "+" or "-") .. " => " .. (self.switchesToTracks[switch] or "no track"))
     end
 end

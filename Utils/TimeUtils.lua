@@ -36,19 +36,16 @@ function TimeUtils.timeToObj(time)
     return Time(data)
 end
 
----Converts the time from the time object to the string format suitable for parsing inside MaSzyna as a timetable file.
----The resulting format is always `hh.mm.s` with no preceding zeroes and 6-second intervals. The seconds are rounded down if necessary.
+---Converts the time from the time object to the string format suitable for parsing inside MaSzyna as a timetable file: `h.mm.s`,
+---with no preceding zero of the hour and 6-second intervals, the seconds rounded down and left out below 6. With `rj`, it is the format
+---of the timetable shown to the driver (RJ): `hh:mm.s`, with a preceding zero of the hour and a colon instead of the first period.
 ---@param time Time The time object to be converted.
+---@param rj boolean? Whether to give the format of the timetable shown to the driver.
 ---@return string
-function TimeUtils.timeToStr(time)
-    return tostring(time.h) .. (time.m < 10 and ".0" or ".") .. tostring(time.m) .. (time.s >= 6 and "." .. math.floor(time.s / 6) or "")
-end
-
----Similarly to `timeToStr()`, turns time into the `hh:mm.s` format, but with a preceding zero and with a colon instead of a period.
----@param time Time The time to be converted.
----@return string
-function TimeUtils.timeToStrRJ(time)
-	return (time.h < 10 and "0" or "") .. time.h .. (time.m < 10 and ":0" or ":") .. time.m .. (time.s >= 6 and "." .. math.floor(time.s / 6) or "")
+function TimeUtils.timeToStr(time, rj)
+    local hours = rj and string.format("%02d", time.h) or tostring(time.h)
+    local seconds = time.s >= 6 and "." .. math.floor(time.s / 6) or ""
+    return hours .. (rj and ":" or ".") .. string.format("%02d", time.m) .. seconds
 end
 
 return TimeUtils

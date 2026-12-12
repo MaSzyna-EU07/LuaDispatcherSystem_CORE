@@ -2,6 +2,7 @@ local Time = require("lua.core.Time")
 local TimeUtils = require("lua.core.Utils.TimeUtils")
 local json = require("lua.core.json")
 local Message = require("lua.core.Message")
+local Utils = require("lua.core.utils")
 
 ---The file of the timetables and the circulations of the trains of a project, e.g. `lk2dev_timetables.json` next to `lk2dev.json`, as the server
 ---and the client read, check and write it, so that the client shows what the server does (see `Circulations` of the server):
@@ -41,9 +42,9 @@ function TimetableFile.parseStart(text)
 end
 
 ---Returns a short description of the given trainset (`trainset ... endtrainset`): the number of its vehicles, and the name of the one
----with the driver, or of the first one, e.g. `"10 poj., EP07-1036'23"`, or `nil` if it has no vehicles.
+---with the driver, or of the first one, e.g. `"10 poj., EP07-1036'23"` in Polish, or `nil` if it has no vehicles.
 ---@param trainset string? The trainset.
----@return string?
+---@return Message?
 function TimetableFile.describeTrainset(trainset)
 	if type(trainset) ~= "string" then
 		return nil
@@ -60,7 +61,7 @@ function TimetableFile.describeTrainset(trainset)
 	if count == 0 then
 		return nil
 	end
-	return string.format("%d poj., %s", count, driven or first)
+	return Message("trainset.description", {count = count, vehicle = driven or first})
 end
 
 ---Returns the time to turn around and the number given by the field `"return"` of the given timetable data, if any.
@@ -209,7 +210,7 @@ end
 ---@return number
 function TimetableFile.getDuration(data)
 	local total = 0
-	local stations = type(data.stations) == "table" and data.stations or {}
+	local stations = Utils.asTable(data.stations)
 	for i, station in ipairs(stations) do
 		if i > 1 then
 			total = total + (tonumber(station.travelTime) or 0)
@@ -229,7 +230,7 @@ end
 function TimetableFile.getStationTimes(data, start)
 	local times = {}
 	local time = start
-	local stations = type(data.stations) == "table" and data.stations or {}
+	local stations = Utils.asTable(data.stations)
 	for i, station in ipairs(stations) do
 		time = time + (tonumber(station.travelTime) or 0) * 60
 		local stop = tonumber(station.stopTime)
@@ -250,7 +251,7 @@ function TimetableFile.getStartTimeForDay(timeOfDay, now)
 	if not now then
 		return timeOfDay
 	end
-	local day = 24 * 3600
+	local day = Time.DAY
 	local time = timeOfDay + now.d * day
 	local difference = time:getInt() - now:getInt()
 	if difference > day / 2 then
@@ -272,7 +273,7 @@ end
 function TimetableFile.findTimes(timetables, numbers, now)
 	local times = {}
 	local firstDay = nil
-	local day = 24 * 3600
+	local day = Time.DAY
 	for i, number in ipairs(numbers) do
 		local data = timetables[number]
 		local timeOfDay, days = TimetableFile.parseStart(data and data.start)
@@ -313,7 +314,7 @@ function TimetableFile.checkTimetable(number, data, stations)
 	if type(data.stations) ~= "table" or #data.stations < 2 then
 		table.insert(problems, Message("circulations.noStations", {train = number}))
 	end
-	for i, station in ipairs(type(data.stations) == "table" and data.stations or {}) do
+	for i, station in ipairs(Utils.asTable(data.stations)) do
 		local name = station.name
 		if type(name) ~= "string" or name == "" then
 			table.insert(problems, Message("timetables.noStationName", {train = number, index = i}))
@@ -345,7 +346,7 @@ function TimetableFile.check(data, options)
 	options = options or {}
 	local stations = options.stations
 	local problems = {}
-	local timetables = type(data.timetables) == "table" and data.timetables or {}
+	local timetables = Utils.asTable(data.timetables)
 	local keys = {}
 	for number, _ in pairs(timetables) do
 		table.insert(keys, number)
@@ -362,7 +363,7 @@ function TimetableFile.check(data, options)
 		end
 	end
 	local ids, used = {}, {}
-	for i, circulation in ipairs(type(data.circulations) == "table" and data.circulations or {}) do
+	for i, circulation in ipairs(Utils.asTable(data.circulations)) do
 		local id = tostring(circulation.id)
 		local function problem(message)
 			table.insert(problems, Message("circulations.problem", {circulation = id, problem = message}))
@@ -371,7 +372,7 @@ function TimetableFile.check(data, options)
 			problem(Message("circulations.idTwice"))
 		end
 		ids[id] = true
-		local numbers = type(circulation.timetables) == "table" and circulation.timetables or {}
+		local numbers = Utils.asTable(circulation.timetables)
 		if #numbers == 0 then
 			problem(Message("circulations.noTimetables"))
 		end
@@ -401,7 +402,7 @@ function TimetableFile.check(data, options)
 		if circulation.parking ~= nil and (type(circulation.parking) ~= "number" or circulation.parking < 0) then
 			problem(Message("circulations.badParking"))
 		end
-		local start = type(circulation.start) == "table" and circulation.start or {}
+		local start = Utils.asTable(circulation.start)
 		if start.trainset ~= nil and (type(start.trainset) ~= "string" or not start.trainset:find("^%s*trainset") or not start.trainset:find("endtrainset%s*$")) then
 			problem(Message("circulations.badTrainset"))
 		end
@@ -426,7 +427,7 @@ end
 function TimetableFile.readCommands(text)
 	local commands, trainset = {}, nil
 	for line in (text:gsub("\r", "") .. "\n"):gmatch("([^\n]*)\n") do
-		line = _Utils.strTrim(line)
+		line = Utils.strTrim(line)
 		if line:find("^trainset") and line:find("endtrainset$") then
 			-- A whole trainset in one line.
 			table.insert(commands, "st " .. line)
@@ -562,7 +563,7 @@ function TimetableFile.encode(data)
 		table.insert(lines, "\t" .. json.encode(key) .. ": " .. text)
 	end
 	add("version", json.encode(data.version or 1))
-	local timetables = type(data.timetables) == "table" and data.timetables or {}
+	local timetables = Utils.asTable(data.timetables)
 	local numbers = {}
 	for number, _ in pairs(timetables) do
 		table.insert(numbers, number)
@@ -573,7 +574,7 @@ function TimetableFile.encode(data)
 		table.insert(items, "\t\t" .. json.encode(number) .. ": " .. encodeValue(timetables[number], TIMETABLE_KEYS, "\t\t", {["[]"] = STATION_KEYS}))
 	end
 	add("timetables", #items > 0 and ("{\n" .. table.concat(items, ",\n") .. "\n\t}") or "{}")
-	add("circulations", encodeValue(type(data.circulations) == "table" and data.circulations or {}, nil, "\t", {["[]"] = CIRCULATION_KEYS, start = START_KEYS}))
+	add("circulations", encodeValue(Utils.asTable(data.circulations), nil, "\t", {["[]"] = CIRCULATION_KEYS, start = START_KEYS}))
 	if type(data.trainsets) == "table" and #data.trainsets > 0 then
 		add("trainsets", encodeValue(data.trainsets, nil, "\t", nil))
 	end

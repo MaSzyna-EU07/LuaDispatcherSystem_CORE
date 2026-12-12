@@ -1,5 +1,6 @@
 local Class = require("lua.core.class")
 local Tile = require("lua.core.Tile")
+local Utils = require("lua.core.utils")
 
 ---A grid of tiles, which a schematic is made of: `Schematic` derives from it.
 ---The tiles are kept column by column (`tiles[x][y]`), both coordinates counted from 1. A side which derives from it provides
@@ -41,7 +42,7 @@ end
 ---@param y integer The Y coordinate.
 ---@return boolean
 function TileGrid:isTileInBounds(x, y)
-	return _Utils.isPointInsideBox(x, y, 1, 1, self.w - 1, self.h - 1)
+	return Utils.isPointInsideBox(x, y, 1, 1, self.w - 1, self.h - 1)
 end
 
 ---Returns a tile from this grid based on coordinates, or `nil` if no tile lies at that location.

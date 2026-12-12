@@ -1,6 +1,7 @@
 local Class = require("lua.core.class")
 local TrackFollowerSwitchPolicy = require("lua.core.Pathfinder.TrackFollowerSwitchPolicy")
 local Severity = require("lua.core.Utils.LogSeverity")
+local DirUtils = require("lua.core.Utils.DirUtils")
 
 ---This is a simple class which wraps logic associated with "I want to see what's 5 tiles away" and can be utilized for scanning or other stuff.
 ---Think of it as a board game pawn which can move around the station schematics.
@@ -88,7 +89,7 @@ function TrackFollower:step()
         table.insert(self.path, {tile = self.tile})
     end
     -- Deduce the source direction. It will be useful later.
-    local sourceDir = _Dir.invertDir(self.direction)
+    local sourceDir = DirUtils.invertDir(self.direction)
     -- Check the switch policy and reject movement if applicable.
     if self.switchPolicy == TrackFollowerSwitchPolicy.STOP and self.tile:isSwitch() then
         -- Stopped by any switch
@@ -149,7 +150,7 @@ function TrackFollower:step()
     -- Record the new tile if recording is enabled.
     if self.pathRecording then
         self.path[#self.path].dir2 = self.direction
-        table.insert(self.path, {tile = self.tile, dir1 = _Dir.invertDir(self.direction)})
+        table.insert(self.path, {tile = self.tile, dir1 = DirUtils.invertDir(self.direction)})
     end
     return true
 end

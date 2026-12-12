@@ -1,4 +1,5 @@
 local Class = require("lua.core.class")
+local Utils = require("lua.core.utils")
 
 ---A collection of the objects of one kind, keyed by their IDs, e.g. the tracks. `Objects` of each side keeps one for each kind,
 ---and its typed functions (e.g. `_Obj:getTrack()`) pass through to it.
@@ -69,12 +70,12 @@ end
 ---Returns the IDs of the objects in this collection, sorted alphabetically: in lowercase for a case-insensitive kind.
 ---@return string[]
 function Registry:getList()
-	return _Utils.tableGetSortedKeys(self.items)
+	return Utils.tableGetSortedKeys(self.items)
 end
 
 ---Removes all objects from this collection.
 function Registry:clear()
-	_Utils.emptyTable(self.items)
+	Utils.emptyTable(self.items)
 end
 
 return Registry

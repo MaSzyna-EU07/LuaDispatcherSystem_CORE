@@ -6,6 +6,9 @@ local Class = require("lua.core.class")
 ---@operator sub(Time|number): Time
 local Time = Class:derive("Time")
 
+---How many seconds there are in a day.
+Time.DAY = 24 * 3600
+
 function Time:new(data)
 	self.d = data and data.d or 0
 	self.h = data and data.h or 0

@@ -14,11 +14,12 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `class.lua` | Class implementation |
 | `json.lua` | JSON encoder and decoder (keys are written in alphabetical order) |
 | `utf8.lua` | The `utf8` library for LuaJIT, which the simulator embeds |
-| `utils.lua` | General helpers; the part that draws or loads assets needs LOVE2D |
+| `utils.lua` | General helpers; the part that lists files or reads the keyboard needs LOVE2D |
 | `Time.lua`, `Utils/TimeUtils.lua` | Time of day |
 | `Utils/DirUtils.lua` | The eight directions on a schematic |
 | `Tile.lua`, `TileDatabase.lua` | A schematic tile and the tile catalogue |
 | `Registry.lua` | A collection of the objects of one kind, keyed by their IDs, which `Objects` of each side keeps for each kind |
+| `ObjectsBase.lua` | The tracks, switches, semaphores and blockades the shared code reaches through `_Obj`: `Objects` of each side derives from it |
 | `TileGrid.lua` | The grid of tiles a schematic is made of: `Schematic` derives from it |
 | `Pathfinder/` | Route search on a schematic and the itineraries it produces |
 | `Heap.lua` | A binary heap (priority queue), used by the pathfinder |
@@ -46,17 +47,24 @@ because the files load each other by that path.
 
 # What the host has to provide
 
-The shared code does not load these itself. The server and the client each define them before the code runs.
+The shared code loads its own modules, e.g. `utils.lua`, `Utils/TimeUtils.lua` and `Utils/DirUtils.lua`. The server and the client may keep
+them as globals for their own code (`_Utils`, `_Time`, `_Dir`). Each of them defines these before the shared code runs:
 
-- Globals: `_Utils` (`utils.lua`), `_Dir` (`Utils/DirUtils.lua`), `_TileDB` (a `TileDatabase`), `_Log` with `write(text, severity, weight)`,
-  `_Obj` (the track, switch and semaphore states) and `_Com` (communication with the other side).
-- The object that owns the tiles (`Schematic`) derives from `TileGrid` and provides
-  `findSchematic(shortcut)` and `getExitTile(exitID)`.
+- `_Log` with `write(text, severity, weight)`, e.g. `Utils/LogUtils.lua`, which writes to the log of the simulator through `_API` on the server.
+- `_TileDB`, a `TileDatabase`.
+- `_Obj`, an object derived from `ObjectsBase`: the tracks, switches, semaphores and blockades.
+- On the client, `_Com` with `sendCommand(text)`, for the commands a tile sends.
+- The object that owns the tiles (`Schematic`) derives from `TileGrid` and provides `findSchematic(shortcut)` and `getExitTile(exitID)`.
 
-Some functions work on one side only, because they call something only that side has:
+Some parts work on the server only, as they need what only the server has:
 
-- `Itinerary:canBeDispatched()` and `Itinerary:dispatch()` are for the server.
-- `Tile:getTrackReservationState()`, `Tile:getTrackVehicleState()` and `Tile:getBlockadeState()` are for the client.
+- `Itinerary:getProblems()`, `Itinerary:canBeDispatched()` and `Itinerary:dispatch()` use `_Obj.lineTraffic`, `_MapIndex` and
+  `_ResolveSemaphore`. The server's `Objects` tells the train on a track (`ObjectsBase:getTrackTrain()`), so that the problems name it.
+
+Some parts work on the client only, as they need what only the client has:
+
+- `Tile:send*()` send the commands of the player through `_Com`. `Tile.size`, `Tile.offset` and `Tile:isDimmedBySwitch()` are for drawing.
+- `utils.getDirListing()`, `utils.isShiftPressed()` and `utils.isCtrlPressed()` need LOVE2D.
 
 ## Credits
 This repository contains code from external sources:

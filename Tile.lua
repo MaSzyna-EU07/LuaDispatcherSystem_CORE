@@ -3,6 +3,8 @@ local Severity = require("lua.core.Utils.LogSeverity")
 local PathMode = require("lua.core.Enums.PathMode")
 local SemaphoreType = require("lua.core.Enums.SemaphoreType")
 local Protocol = require("lua.core.Protocol")
+local Utils = require("lua.core.utils")
+local DirUtils = require("lua.core.Utils.DirUtils")
 
 ---@class Tile : Class
 ---@overload fun(schematic: Schematic, x: integer, y: integer): Tile
@@ -163,7 +165,7 @@ end
 ---@param dir integer The direction for which the tile should be returned.
 ---@return Tile?
 function Tile:getNeighbor(dir)
-	return self.schematic:getTile(self.x + _Dir.DIRS[dir].x, self.y + _Dir.DIRS[dir].y)
+	return self.schematic:getTile(self.x + DirUtils.DIRS[dir].x, self.y + DirUtils.DIRS[dir].y)
 end
 
 ---Returns `true` if this Tile has a track in that direction.
@@ -171,7 +173,7 @@ end
 ---@return boolean
 function Tile:hasTrackInDirection(dir)
 	local data = self:getData()
-	return data.tracks and _Utils.getBit(data.tracks, dir) or false
+	return data.tracks and Utils.getBit(data.tracks, dir) or false
 end
 
 ---Returns `true` if this Tile has a track in the specified direction, taking the switch state into account.
@@ -224,7 +226,7 @@ end
 ---@param sourceDir integer The direction from which we are going from.
 ---@return integer[]
 function Tile:getPossibleTrackDirections(sourceDir)
-	local straight = _Dir.invertDir(sourceDir)
+	local straight = DirUtils.invertDir(sourceDir)
 	local left = (straight - 2) % 8 + 1
 	local right = straight % 8 + 1
 	local results = {}
@@ -245,7 +247,7 @@ end
 ---@param sourceDir integer The direction from which we are going from.
 ---@return integer?
 function Tile:getNextTrackDirection(sourceDir)
-	local straight = _Dir.invertDir(sourceDir)
+	local straight = DirUtils.invertDir(sourceDir)
 	if self:hasTraversibleTrackInDirection(straight) then
 		return straight
 	end
@@ -270,7 +272,7 @@ function Tile:isDimmedBySwitch(sourceDir)
 	for i, dir in ipairs(dirs) do
 		local tile = self:getNeighbor(dir)
 		if tile and tile.trackID == self.trackID then
-			local invDir = _Dir.invertDir(dir)
+			local invDir = DirUtils.invertDir(dir)
 			if tile:isSwitch() and not tile:hasTraversibleTrackInDirection(invDir) then
 				return true -- Direct check
 			elseif tile:isDimmedBySwitch(invDir) then
@@ -366,7 +368,7 @@ end
 ---Returns `nil` if this Tile is not a semaphore or there's no track in front of it.
 ---@return string?
 function Tile:getSemaphorePrevTrackID()
-	local prevTile = self:isSemaphore() and self:getNeighbor(_Dir.invertDir(assert(self:getSemaphoreDirection()))) or nil
+	local prevTile = self:isSemaphore() and self:getNeighbor(DirUtils.invertDir(assert(self:getSemaphoreDirection()))) or nil
 	return prevTile and prevTile.trackID
 end
 
@@ -515,7 +517,7 @@ function Tile:getWarpExitDirection()
 	local result = nil
 	for i, dir in ipairs(self:getTrackDirections()) do
 		local neighbor = self:getNeighbor(dir)
-		if neighbor and neighbor:hasTrackInDirection(_Dir.invertDir(dir)) then
+		if neighbor and neighbor:hasTrackInDirection(DirUtils.invertDir(dir)) then
 			if result then
 				-- Multiple directions found, this is an error state.
 				return
@@ -643,7 +645,7 @@ function Tile:serialize()
 		semaphoreFake = self.semaphoreFake or nil,
 		semaphoreNoDanger = self.semaphoreNoDanger or nil,
 		semaphoreOwnShield = self.semaphoreOwnShield or nil,
-		semaphoreShortSpeed = not _Utils.tableIsEmpty(self.semaphoreShortSpeed) and _Utils.stringifyKeys(self.semaphoreShortSpeed) or nil,
+		semaphoreShortSpeed = not Utils.tableIsEmpty(self.semaphoreShortSpeed) and Utils.stringifyKeys(self.semaphoreShortSpeed) or nil,
 		semaphoreFourPhase = self.semaphoreFourPhase or nil,
 		semaphoreNext = self.semaphoreNext,
 		semaphoreRepeaters = self.semaphoreRepeaters,
@@ -689,14 +691,14 @@ end
 ---@return string[]?
 function Tile.readStationList(value)
 	if type(value) == "string" then
-		value = _Utils.strSplit(value, ",")
+		value = Utils.strSplit(value, ",")
 	end
 	if type(value) ~= "table" then
 		return nil
 	end
 	local names = {}
 	for i, name in ipairs(value) do
-		name = _Utils.strTrim(tostring(name))
+		name = Utils.strTrim(tostring(name))
 		if name ~= "" then
 			table.insert(names, name)
 		end
@@ -726,7 +728,7 @@ function Tile:deserialize(t)
 	self.semaphoreFake = t.semaphoreFake == true
 	self.semaphoreNoDanger = t.semaphoreNoDanger == true
 	self.semaphoreOwnShield = t.semaphoreOwnShield == true
-	self.semaphoreShortSpeed = t.semaphoreShortSpeed and (type(t.semaphoreShortSpeed) == "table" and _Utils.numifyKeys(t.semaphoreShortSpeed) or {[0] = t.semaphoreShortSpeed}) or {}
+	self.semaphoreShortSpeed = t.semaphoreShortSpeed and (type(t.semaphoreShortSpeed) == "table" and Utils.numifyKeys(t.semaphoreShortSpeed) or {[0] = t.semaphoreShortSpeed}) or {}
 	self.semaphoreFourPhase = t.semaphoreFourPhase == true
 	self.semaphoreNext = t.semaphoreNext
 	self.semaphoreRepeaters = t.semaphoreRepeaters
