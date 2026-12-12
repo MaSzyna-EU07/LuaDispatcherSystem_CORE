@@ -62,8 +62,9 @@ them as globals for their own code (`_Utils`, `_Time`, `_Dir`). Each of them def
 
 Some parts work on the server only, as they need what only the server has:
 
-- `Itinerary:getProblems()`, `Itinerary:canBeDispatched()` and `Itinerary:dispatch()` use `_Obj.lineTraffic`, `_MapIndex` and
-  `_ResolveSemaphore`. The server's `Objects` tells the train on a track (`ObjectsBase:getTrackTrain()`), so that the problems name it.
+- `Itinerary:getProblems()`, `Itinerary:canBeDispatched()` and `Itinerary:dispatch()` use `_MapIndex` and `_ResolveSemaphore`.
+  The server's `Objects` tells the train on a track (`ObjectsBase:getTrackTrain()`), so that the problems name it, and the closed
+  line tracks (`ObjectsBase:isLineClosedFor()`).
 - `ObjectsBase:getTrainHead()`, `ObjectsBase:getTrainTrackIDs()`, `ObjectsBase:isTrainElectric()` and `ObjectsBase:isLineClosedFor()` tell
   what only the server knows about the trains and the lines; on the client they tell nothing, so the ways of the trains (`TrainWays`,
   `MapPathfinder`) are found there as for a train which is nowhere to be found, is not electric and may go onto any line.

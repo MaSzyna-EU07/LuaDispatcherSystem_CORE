@@ -191,12 +191,19 @@ T.test("flags and enum values are read back, an unknown enum byte is none, and n
 	assert(Protocol.NO_ID[1] == 0 and Protocol.NO_ID[2] == 0)
 end)
 
-T.test("a station track is written with the word for a track, and read back, while another name is no station track", function()
-	assert(Protocol.encodeStationTrack("Warszawa Rembertów", "4") == "Warszawa Rembertów, tor 4")
+T.test("a station track is written after a tab, with no word for a track, and read back, while another name is no station track", function()
+	assert(Protocol.encodeStationTrack("Warszawa Rembertów", "4") == "Warszawa Rembertów\t4")
 	assert(Protocol.encodeStationTrack("Sulejówek", nil) == "Sulejówek")
-	local station, track = Protocol.decodeStationTrack("Warszawa Rembertów, tor 4")
+	local station, track = Protocol.decodeStationTrack("Warszawa Rembertów\t4")
 	assert(station == "Warszawa Rembertów" and track == "4")
 	assert(Protocol.decodeStationTrack("Rem-Sul") == nil and Protocol.decodeStationTrack("Sulejówek") == nil)
+	assert(Protocol.decodeStationTrack("Warszawa Rembertów, tor 4") == nil, "the old form, in a file of this version")
+end)
+
+T.test("before protocol 5.21, a station track was written with the Polish word for a track", function()
+	local station, track = Protocol.decodeStationTrack("Warszawa Rembertów, tor 4", {5, 20, 0, 0xFF})
+	assert(station == "Warszawa Rembertów" and track == "4")
+	assert(Protocol.decodeStationTrack("Warszawa Rembertów\t4", {5, 20, 0, 0xFF}) == nil)
 end)
 
 T.finish()

@@ -6,11 +6,11 @@ local MapIndex = require("lua.core.MapIndex")
 -- but `D1` belongs to the station, and `ItA` has a shunting target, only on the line schematic, which comes second in the list.
 local schematics = {
 	Kot = {index = {
-		stations = {["Kotuń"] = {tiles = {}, hasStationTrack = true}}, boundaries = {}, exits = {},
+		stations = {["Kotuń"] = {tiles = {}, hasStationTrack = true}}, boundaries = {}, exits = {}, exitsToEntranceSemaphores = {W = "Kot_A"},
 		tracks = {Kot_It1 = {stationID = "Kotuń", shuntTarget = {}, tiles = {}}, D1 = {tiles = {}}, ItA = {tiles = {}}},
 	}},
 	["Kot-Sdl"] = {index = {
-		stations = {}, boundaries = {}, exits = {},
+		stations = {}, boundaries = {}, exits = {}, exitsToEntranceSemaphores = {},
 		tracks = {D1 = {stationID = "Kotuń", tiles = {}}, ItA = {shuntTarget = {}, tiles = {}}, line = {tiles = {}}},
 	}},
 }
@@ -26,6 +26,11 @@ local function inOrder()
 end
 local index = MapIndex()
 index:generate(inOrder())
+
+T.test("an entrance semaphore of any schematic is known by its ID", function()
+	assert(index:isEntranceSemaphore("Kot_A"))
+	assert(not index:isEntranceSemaphore("Kot_B"), "not an entrance semaphore")
+end)
 
 T.test("the shunting schematic of a track is the one where it has a shunting target", function()
 	assert(index:getShuntingSchematicForTrack("Kot_It1") == schematics.Kot)
@@ -70,7 +75,7 @@ T.test("a name with a track of a station is a station, the others are halts, and
 		for name, hasStationTrack in pairs(names) do
 			stations[name] = {tracks = {}, platforms = {}, tiles = {}, hasStationTrack = hasStationTrack}
 		end
-		return {index = {stations = stations, tracks = {}, boundaries = {}, exits = {}}} --[[@as Schematic]]
+		return {index = {stations = stations, tracks = {}, boundaries = {}, exits = {}, exitsToEntranceSemaphores = {}}} --[[@as Schematic]]
 	end
 	local map = MapIndex()
 	local halt, two, withHalt = schematicWith({Mienia = false}), schematicWith({X = true, Y = true}), schematicWith({X = false, P = false})

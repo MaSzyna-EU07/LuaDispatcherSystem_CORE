@@ -26,7 +26,7 @@ end
 ---@param id string The ID.
 ---@return string
 function Registry:getKey(id)
-	return self.lowercase and string.lower(id) or id
+	return self.lowercase and Utils.deviceKey(id) or id
 end
 
 ---Puts the given object into this collection under the given ID, replacing the one there, and returns it.

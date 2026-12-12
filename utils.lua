@@ -315,6 +315,14 @@ end
 ---------------- S T R I N G S ---------------
 --##########################################--
 
+---Returns the given ID of a track, a switch or a semaphore in the form it is compared in, which the simulator also names their events
+---in (e.g. `eb_it2:busy`): in lowercase, as these IDs are case-insensitive (see `Registry`).
+---@param id string The ID, e.g. `"Eb_It2"`.
+---@return string
+function utils.deviceKey(id)
+	return string.lower(id)
+end
+
 ---Splits a string `s` with the delimiter being `k` and returns a list of results.
 ---@param s string A string to be split.
 ---@param k string A delimiter which determines where to split `s`.

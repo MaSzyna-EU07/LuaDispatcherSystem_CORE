@@ -27,8 +27,8 @@ end
 function SearchQueue:new()
 	---The number of entries added so far, see `SearchEntry.order`.
 	self.count = 0
-	---The entries, see `SearchQueue.isBefore()`. Not `Heap<SearchEntry>`, as LuaLS does not find the methods of a generic class then.
-	---@type Heap
+	---The entries, see `SearchQueue.isBefore()`.
+	---@type Heap<SearchEntry>
 	self.heap = Heap(SearchQueue.isBefore)
 end
 

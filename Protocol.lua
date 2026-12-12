@@ -51,6 +51,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---Since protocol 5.19, what the dispatcher of each schematic does with each train, or why the train waits there, is written when it changes
 ---(`SET_TRAIN_STATUS`, see `TrainWaitReason`).
 ---Since protocol 5.20, a train can be parked during a long layover (`TrainWaitReason.PARKED`).
+---Since protocol 5.21, the station track named by the status of a train is separated from the station by a tab, not by the Polish `, tor `
+---(see `Protocol.encodeStationTrack()`), so that the client tells it in its own words.
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -65,7 +67,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 20, 0, 0xFF}
+Protocol.VERSION = {5, 21, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -402,20 +404,26 @@ function Protocol.decodeLineQueue(text)
 end
 
 ---Returns the text of a station track, as the texts of the messages give it, e.g. the place named by the status of a train
----(`SET_TRAIN_STATUS`): `"Warszawa Rembertów, tor 4"`, or only the name of the station without a track.
+---(`SET_TRAIN_STATUS`): the name of the station and the track, separated by a tab, e.g. `"Warszawa Rembertów\t4"`, or only the name
+---of the station without a track. How it is shown is up to the client.
 ---@param station string The name of the station.
 ---@param track string? The station track.
 ---@return string
 function Protocol.encodeStationTrack(station, track)
-	return track and string.format("%s, tor %s", station, track) or station
+	return track and station .. "\t" .. track or station
 end
 
 ---Returns the name of the station and the station track of the given text, see `Protocol.encodeStationTrack()`, or `nil` if the text
----names no station track, e.g. the name of a schematic.
+---names no station track, e.g. the name of a schematic. Before protocol 5.21 they were separated by the Polish `, tor `.
 ---@param text string The text.
+---@param version integer[]? The version of the log file the text is read from, the current one if not given.
 ---@return string?, string?
-function Protocol.decodeStationTrack(text)
-	local station, track = text:match("^(.+), tor (%S+)$")
+function Protocol.decodeStationTrack(text, version)
+	if version and Protocol.isOlderThan(version, 5, 21) then
+		local station, track = text:match("^(.+), tor (%S+)$")
+		return station, track
+	end
+	local station, track = text:match("^([^\t]+)\t([^\t]+)$")
 	return station, track
 end
 

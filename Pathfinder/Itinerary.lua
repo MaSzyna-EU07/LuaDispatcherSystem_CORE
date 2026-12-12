@@ -174,8 +174,7 @@ function Itinerary:getProblems()
 end
 
 ---Returns what keeps this itinerary from leading onto the line track behind it, or `nil` if nothing does: a closed track
----(see `LineTraffic:setClosed()`), unless a train is admitted onto it (see `LineTraffic:setAdmitted()`), as the route may be for that
----train, or a blockade set the other way than the train goes onto it (see `MapIndex:getBlockadeEntry()`),
+---(see `ObjectsBase:isLineClosedFor()`), unless a train is admitted onto it, as the route may be for that train, or a blockade set the other way than the train goes onto it (see `MapIndex:getBlockadeEntry()`),
 ---shown on the tiles of that line track. A blockade set off (`BlockadeDirection.OFF`) lets the trains in either way. This holds for
 ---every route, also one asked for by hand; the dispatchers turn the blockade for their trains before (see `DispatcherTrain:letOntoLine()`).
 ---@return ItineraryProblem?
@@ -185,9 +184,7 @@ function Itinerary:getLineProblem()
 		---@diagnostic disable-next-line: undefined-global
 		local blockade, direction = _MapIndex:getBlockadeEntry(trackID)
 		local tiles = self.trackTiles[trackID] or {}
-		-- Only the server lets the trains onto the line tracks.
-		---@diagnostic disable-next-line: undefined-field
-		if blockade and _Obj.lineTraffic:isClosed(blockade) and #_Obj.lineTraffic:getAdmitted(blockade) == 0 then
+		if blockade and _Obj:isLineClosedFor(blockade) then
 			return {text = Message("itinerary.blockadeClosed", {blockade = blockade.id}), tiles = tiles}
 		elseif blockade and blockade.direction ~= direction and blockade.direction ~= BlockadeDirection.OFF then
 			return {text = Message("itinerary.blockadeOtherWay", {blockade = blockade.id}), tiles = tiles}

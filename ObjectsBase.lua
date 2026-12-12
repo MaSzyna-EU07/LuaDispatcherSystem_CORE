@@ -113,9 +113,11 @@ function ObjectsBase:isTrainElectric(timetableID)
 end
 
 ---Returns whether the given blockade is closed for the given train, so that its way does not lead onto it (see `MapPathfinder`):
----closed, with the train not admitted onto it. Only the server lets the trains onto the lines, so only its `Objects` tells it.
+---closed, with the train not admitted onto it. Without a train, e.g. for a route which may be for any train (see `Itinerary:getLineProblem()`),
+---returns whether it is closed for every train: closed, with no train admitted onto it.
+---Only the server lets the trains onto the lines, so only its `Objects` tells it.
 ---@param blockade Blockade The blockade.
----@param timetableID string? The timetable ID of the train, if it is known.
+---@param timetableID string? The timetable ID of the train, or `nil` for any train.
 ---@return boolean
 function ObjectsBase:isLineClosedFor(blockade, timetableID)
 	return false

@@ -36,6 +36,9 @@ function MapIndex:clear()
 	---The first tile of each track on each schematic it is on, in the order of the schematics, keyed by the track ID, see `:getTrackTiles()`.
 	---@type table<string, Tile[]>
 	self.trackTiles = {}
+	---The IDs of the entrance semaphores of all schematics, see `:isEntranceSemaphore()`.
+	---@type table<string, true>
+	self.entranceSemaphores = {}
 	---The tracks each track meets, on any schematic or through an exit, keyed by the track IDs.
 	---@type table<string, table<string, true>>
 	self.trackNeighbors = {}
@@ -106,6 +109,9 @@ function MapIndex:generate(schematics)
 					self.trackTiles[trackID] = self.trackTiles[trackID] or {}
 					table.insert(self.trackTiles[trackID], trackData.tiles[1])
 				end
+			end
+			for exitID, semaphoreID in pairs(index.exitsToEntranceSemaphores) do
+				self.entranceSemaphores[semaphoreID] = true
 			end
 			for trackID, boundaries in pairs(index.boundaries) do
 				for neighborID, _ in pairs(boundaries) do
@@ -181,7 +187,7 @@ function MapIndex:generateBlockadeEntries()
 		if #blockade.blocks >= 2 then
 			for j, direction in ipairs({BlockadeDirection.FORWARD, BlockadeDirection.BACKWARD}) do
 				---@diagnostic disable-next-line: undefined-field
-				local key = string.lower(blockade:getEntryTrack(direction).id)
+				local key = Utils.deviceKey(blockade:getEntryTrack(direction).id)
 				self.blockadeEntries[key] = self.blockadeEntries[key] or {blockadeID = id, direction = direction}
 			end
 		end
@@ -300,7 +306,7 @@ function MapIndex:hasSimCircuit(trackID)
 	if self.simTrackLengths[trackID] == nil then
 		-- The simulator keeps the names of the isolated circuits in lowercase, as it reads the scenery so.
 		---@diagnostic disable-next-line: undefined-global
-		self.simTrackLengths[trackID] = _API:isolatedGetLength(string.lower(trackID)) or false
+		self.simTrackLengths[trackID] = _API:isolatedGetLength(Utils.deviceKey(trackID)) or false
 	end
 	return self.simTrackLengths[trackID] ~= false
 end
@@ -328,6 +334,14 @@ function MapIndex:getTrackTiles(trackID)
 	return self.trackTiles[trackID] or {}
 end
 
+---Returns whether the given semaphore is the entrance semaphore of a station on any schematic, the first one a train coming from an exit meets
+---(see `SchematicIndex.exitsToEntranceSemaphores`).
+---@param semaphoreID string The ID of the semaphore, as it is drawn.
+---@return boolean
+function MapIndex:isEntranceSemaphore(semaphoreID)
+	return self.entranceSemaphores[semaphoreID] == true
+end
+
 ---Returns the IDs of the tracks the given track meets, on any schematic or through an exit, in alphabetical order.
 ---@param trackID string The track ID.
 ---@return string[]
@@ -341,7 +355,7 @@ end
 ---@param trackID string? The track ID, e.g. of the exit tile through which a train leaves a station.
 ---@return Blockade?, BlockadeDirection?
 function MapIndex:getBlockadeEntry(trackID)
-	local entry = trackID and self.blockadeEntries[string.lower(trackID)]
+	local entry = trackID and self.blockadeEntries[Utils.deviceKey(trackID)]
 	local blockade = entry and _Obj:getBlockade(entry.blockadeID)
 	if not entry or not blockade then
 		return nil
