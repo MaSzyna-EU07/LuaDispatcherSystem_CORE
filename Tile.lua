@@ -683,6 +683,27 @@ function Tile:serialize()
 	return t
 end
 
+---Returns the given list of the stations behind an end of the scenery (see `Tile.sceneryEndStations`) as a list of names, without spaces around them,
+---or `nil` if there is none: also from a text with the names separated by commas, as a project edited by hand may have it.
+---@param value any The value read from the project.
+---@return string[]?
+function Tile.readStationList(value)
+	if type(value) == "string" then
+		value = _Utils.strSplit(value, ",")
+	end
+	if type(value) ~= "table" then
+		return nil
+	end
+	local names = {}
+	for i, name in ipairs(value) do
+		name = _Utils.strTrim(tostring(name))
+		if name ~= "" then
+			table.insert(names, name)
+		end
+	end
+	return #names > 0 and names or nil
+end
+
 ---Deserializes previously saved Tile's data and loads it into this tile.
 ---@param t table? Data to be deserialized. `nil` will make nothing happen.
 function Tile:deserialize(t)
@@ -729,7 +750,7 @@ function Tile:deserialize(t)
 	self.warpTargetID = t.warpTargetID
 	self.warpSuburban = t.warpSuburban == true
 	self.sceneryEnd = t.sceneryEnd == true
-	self.sceneryEndStations = t.sceneryEndStations
+	self.sceneryEndStations = Tile.readStationList(t.sceneryEndStations)
 	self.sceneryEndOut = t.sceneryEndOut == true
 	self.sceneryEndIn = t.sceneryEndIn == true
 	self.sceneryEndSpeed = t.sceneryEndSpeed or math.huge

@@ -35,6 +35,12 @@ T.test("an end of the scenery is saved with its stations, directions and speed, 
 	assert(not other:isSceneryEnd() and not other.sceneryEndOut and not other.sceneryEndIn and other.sceneryEndSpeed == math.huge)
 	assert(otherData.sceneryEnd == nil and otherData.sceneryEndStations == nil and otherData.sceneryEndSpeed == nil and otherData.sceneryEndOut == nil and otherData.sceneryEndIn == nil)
 	assert(otherData.sceneryEndSpawnTrack == nil and otherData.sceneryEndSpawnOffset == nil and otherData.sceneryEndSpawnReversed == nil and not other.sceneryEndSpawnReversed)
+	-- A list written as a text, as by hand: read as a list, and written back so.
+	other:deserialize({id = "arrow3", trackID = "A", warpID = "W", sceneryEnd = true, sceneryEndStations = " Łuków, Terespol ,"})
+	assert(table.concat(other.sceneryEndStations, "|") == "Łuków|Terespol", table.concat(other.sceneryEndStations, "|"))
+	assert(table.concat(assert(other:serialize()).sceneryEndStations, "|") == "Łuków|Terespol")
+	other:deserialize({id = "arrow3", trackID = "A", warpID = "W", sceneryEnd = true, sceneryEndStations = ""})
+	assert(other.sceneryEndStations == nil, "none")
 end)
 
 T.finish()
