@@ -38,6 +38,17 @@ T.test("a start is read with its days, and a timetable gives its duration and th
 	assert(times[3].arrival:str() == "10:20" and times[3].departure == nil)
 end)
 
+T.test("a start time is placed on the day closest to now", function()
+	local Time = require("lua.core.Time")
+	local day = 24 * 3600
+	local f = TimetableFile.getStartTimeForDay
+	assert(f(Time.hm(10, 30), nil) == Time.hm(10, 30), "no current time")
+	assert(f(Time.hm(10, 30), Time.dhms(0, 10, 0, 0)):getInt() == Time.hm(10, 30):getInt(), "same day")
+	assert(f(Time.hm(0, 40), Time.dhms(1, 0, 10, 0)):getInt() == day + Time.hm(0, 40):getInt(), "after midnight, starting soon")
+	assert(f(Time.hm(23, 50), Time.dhms(1, 0, 10, 0)):getInt() == Time.hm(23, 50):getInt(), "after midnight, started yesterday")
+	assert(f(Time.hm(0, 20), Time.dhms(0, 23, 50, 0)):getInt() == day + Time.hm(0, 20):getInt(), "before midnight, starting after it")
+end)
+
 T.test("the timetables of a circulation start on the first day they can after the arrival before them, or on the day given", function()
 	local timetables = {R1 = timetable("A", "B", "22:00"), R2 = timetable("B", "A", "05:00"), R3 = timetable("A", "B", "06:00+2")}
 	local times = assert(TimetableFile.findTimes(timetables, {"R1", "R2", "R3"}, nil))

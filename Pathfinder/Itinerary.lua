@@ -1,5 +1,6 @@
 local Class = require("lua.core.class")
 local Speed = require("lua.core.Enums.Speed")
+local SpeedUtils = require("lua.core.Utils.SpeedUtils")
 local BlockadeDirection = require("lua.core.Enums.BlockadeDirection")
 local Message = require("lua.core.Message")
 
@@ -92,7 +93,7 @@ end
 ---Decreases the speed of this itinerary. Speeds like Ms2, Sz, etc. are untouched.
 ---@param speed integer The speed for the semaphore to be decreased to.
 function Itinerary:decreaseSpeed(speed)
-    self.speed = self.speed > 9 and math.min(self.speed, speed) or self.speed
+    self.speed = not SpeedUtils.isSignalCode(self.speed) and math.min(self.speed, speed) or self.speed
 end
 
 ---Sets whether to display the W24 sign when this itinerary is dispatched.

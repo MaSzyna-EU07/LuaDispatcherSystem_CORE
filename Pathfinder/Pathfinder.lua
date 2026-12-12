@@ -1,5 +1,5 @@
 local Class = require("lua.core.class")
-local Heap = require("lua.core.Heap")
+local SearchQueue = require("lua.core.Pathfinder.SearchQueue")
 local TrackFollower = require("lua.core.Pathfinder.TrackFollower")
 local Itinerary = require("lua.core.Pathfinder.Itinerary")
 local Route = require("lua.core.Pathfinder.Route")
@@ -11,17 +11,6 @@ local Speed = require("lua.core.Enums.Speed")
 ---@class Pathfinder : Class
 ---@overload fun(start: Tile, target: Tile): Pathfinder
 local Pathfinder = Class:derive("Pathfinder")
-
----Returns whether the first entry is explored before the second one: it costs less, or the same and has been set earlier.
----@param a PathfinderEntry The first entry.
----@param b PathfinderEntry The second entry.
----@return boolean
-function Pathfinder.isEntryBefore(a, b)
-    if a.cost.total ~= b.cost.total then
-        return a.cost.total < b.cost.total
-    end
-    return a.order < b.order
-end
 
 ---Creates a new Pathfinder.
 ---@param start Tile The starting tile.
@@ -46,8 +35,7 @@ function Pathfinder:new(start, target)
     -- `base` is the sum of the costs of all steps taken so far, each multiplied by the speed penalty for that step.
     -- Every step costs more than zero, so `base` strictly increases along any path.
     --
-    -- `order` is the number of the entry in the order the entries have been set. Of the entries with the same cost, the one set first
-    -- is explored first, so that the search does not depend on the order in which `pairs()` goes through the tiles, which changes from run to run.
+    -- `order` is the number of the entry in the order the entries have been set, see `SearchQueue`.
     -- `tile` is the tile of the entry, so that the entry can be found again when it comes out of `open`.
     -- `w24` tells whether the last semaphore passed, whose signal the tile is under, can show the W24 sign (see `Tile.semaphoreNoW24`):
     -- a tile which makes the semaphore show it (`Tile.targetW24`) can be entered only then.
@@ -56,12 +44,8 @@ function Pathfinder:new(start, target)
     self.tiles = {}
     ---@type integer?
     self.targetDirFrom = nil -- Stores the direction the target tile has been entered from after pathfinding is complete.
-    ---The number of entries set so far, see `PathfinderEntry.order`.
-    self.entryCount = 0
-    ---The entries to be explored, the next one on the top (see `Pathfinder.isEntryBefore()`).
-    ---An entry replaced by a cheaper one for its tile and direction, or explored already, stays there and is skipped when it comes out.
-    ---@type Heap<PathfinderEntry>
-    self.open = Heap(Pathfinder.isEntryBefore)
+    ---The entries to be explored. An entry replaced by a cheaper one for its tile and direction, or explored already, is skipped.
+    self.open = SearchQueue()
 
     self:createInitialPossibility()
 end
@@ -100,8 +84,6 @@ end
 ---@param dirFrom integer The direction the tile has been entered from.
 ---@param entry PathfinderEntry The pathfinder entry to be saved.
 function Pathfinder:setEntry(tile, dirFrom, entry)
-    self.entryCount = self.entryCount + 1
-    entry.order = self.entryCount
     entry.tile, entry.dirFrom = tile, dirFrom
     self.tiles[tile] = self.tiles[tile] or {}
     self.tiles[tile][dirFrom] = entry
@@ -117,7 +99,7 @@ end
 function Pathfinder:getBestDirFrom(tile)
     local bestDirFrom, bestEntry = nil, nil
     for dirFrom, entry in pairs(self.tiles[tile] or {}) do
-        if not bestEntry or Pathfinder.isEntryBefore(entry, bestEntry) then
+        if not bestEntry or SearchQueue.isBefore(entry, bestEntry) then
             bestDirFrom, bestEntry = dirFrom, entry
         end
     end
@@ -253,17 +235,19 @@ end
 ---The pair stays unexplored, so calling this again before `:exploreTile()` returns the same pair again.
 ---@return Tile?, integer?
 function Pathfinder:getNextUnexploredTile()
-    -- Drop the entries which have been explored or replaced by cheaper ones from the top.
-    while true do
-        local entry = self.open:peek()
-        if not entry then
-            return nil, nil
-        end
-        if not entry.explored and self:getEntry(entry.tile, entry.dirFrom) == entry then
-            return entry.tile, entry.dirFrom
-        end
-        self.open:pop()
+    local entry = self.open:peek(Pathfinder.isCurrentEntry, self)
+    if not entry then
+        return nil, nil
     end
+    return entry.tile, entry.dirFrom
+end
+
+---Returns whether the given entry is still the one of its tile and direction, not replaced by a cheaper one, see `SearchQueue:peek()`.
+---@private
+---@param entry PathfinderEntry The entry.
+---@return boolean
+function Pathfinder:isCurrentEntry(entry)
+    return self:getEntry(entry.tile, entry.dirFrom) == entry
 end
 
 ---Returns whether this Pathfinder can enter the specified tile.
