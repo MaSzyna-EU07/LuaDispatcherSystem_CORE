@@ -13,18 +13,18 @@ ProjectMigration.VERSION = 6
 ---Projects older than version 5 store their stations in a list. They keep their version number, as the client tells them apart by it.
 ---@param t table The project data, as saved by `Project:serialize()`.
 function ProjectMigration.migrate(t)
-    local version = t.version or 0
-    if version < 6 then
-        for _, station in pairs(t.stations) do
-            for _, tile in pairs(station.tiles or {}) do
-                -- Only switch tiles use these speeds, so the others can be swapped as well.
-                tile.maxSpeedPlus, tile.maxSpeedMinus = tile.maxSpeedMinus, tile.maxSpeedPlus
-            end
-        end
-        if version == 5 then
-            t.version = 6
-        end
-    end
+	local version = t.version or 0
+	if version < 6 then
+		for _, station in pairs(t.stations) do
+			for _, tile in pairs(station.tiles or {}) do
+				-- Only switch tiles use these speeds, so the others can be swapped as well.
+				tile.maxSpeedPlus, tile.maxSpeedMinus = tile.maxSpeedMinus, tile.maxSpeedPlus
+			end
+		end
+		if version == 5 then
+			t.version = 6
+		end
+	end
 end
 
 return ProjectMigration

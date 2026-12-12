@@ -1,6 +1,6 @@
 ---@enum Speed
 local Speed = {
-    DIM = -1,
+	DIM = -1,
 	STOP = 0,
 	MS1 = 5,
 	MS2 = 6,

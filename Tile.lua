@@ -477,23 +477,23 @@ function Tile:getWarpDestination()
 		return
 	end
 	if not self.warp or not self.warpTargetID then
-        -- No warp specified
-        _Log.write("Warp destination search failed: no warp specified", Severity.INFO)
-        return
-    end
-    local schematic = self.schematic:findSchematic(self.warp)
-    if not schematic then
-        -- Warp is to an invalid schematic
-        _Log.write(string.format("Warp destination search failed: target schematic `%s` not found", self.warp), Severity.INFO)
-        return
-    end
-    local destination = schematic:getExitTile(self.warpTargetID)
-    if not destination then
-        -- Exit not found on the target schematic
-        _Log.write(string.format("Warp destination search failed: target exit point `%s` not found on schematic `%s`", self.warpTargetID, schematic.shortcut), Severity.INFO)
-        return
-    end
-    return destination
+		-- No warp specified
+		_Log.write("Warp destination search failed: no warp specified", Severity.INFO)
+		return
+	end
+	local schematic = self.schematic:findSchematic(self.warp)
+	if not schematic then
+		-- Warp is to an invalid schematic
+		_Log.write(string.format("Warp destination search failed: target schematic `%s` not found", self.warp), Severity.INFO)
+		return
+	end
+	local destination = schematic:getExitTile(self.warpTargetID)
+	if not destination then
+		-- Exit not found on the target schematic
+		_Log.write(string.format("Warp destination search failed: target exit point `%s` not found on schematic `%s`", self.warpTargetID, schematic.shortcut), Severity.INFO)
+		return
+	end
+	return destination
 end
 
 ---Returns whether this exit point leads to suburban tracks: it says so, or the exit point it leads to does (see `warpSuburban`),

@@ -382,12 +382,12 @@ end
 function utils.strTrim(s)
 	-- truncate leading whitespace
 	while s:sub(1, 1) == " " or s:sub(1, 1) == "\t" do
-        s = s:sub(2)
-    end
+		s = s:sub(2)
+	end
 	-- truncate trailing whitespace
 	while s:sub(s:len(), s:len()) == " " or s:sub(s:len(), s:len()) == "\t" do
-        s = s:sub(1, s:len() - 1)
-    end
+		s = s:sub(1, s:len() - 1)
+	end
 
 	return s
 end

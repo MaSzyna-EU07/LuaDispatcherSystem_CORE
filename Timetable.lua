@@ -31,8 +31,8 @@ local Timetable = Class:derive("Timetable")
 
 ---The priority of each train category: 3 for express and long-distance trains, 2 for regional trains.
 local CATEGORY_PRIORITIES = {
-    EIC = 3, EIP = 3, EC = 3, EN = 3, IC = 3, TLK = 3, MP = 3, EX = 3,
-    R = 2, RE = 2, OS = 2, KD = 2, KS = 2, KM = 2, SKM = 2,
+	EIC = 3, EIP = 3, EC = 3, EN = 3, IC = 3, TLK = 3, MP = 3, EX = 3,
+	R = 2, RE = 2, OS = 2, KD = 2, KS = 2, KM = 2, SKM = 2,
 }
 ---The priority by the first letter of the train number, if its category is not known.
 local LETTER_PRIORITIES = {E = 3, M = 3, R = 2}
@@ -42,17 +42,17 @@ Timetable.DEFAULT_SPEEDS = {[1] = 80, [2] = 120, [3] = 160}
 ---Creates a new, empty Timetable.
 ---@param id string Timetable ID (train number).
 function Timetable:new(id)
-    self.id = id
-    -- TODO: Add loco type, loco haul and required brake force to the timetable data
-    ---@type string?
-    self.category = nil
-    ---@type string?
-    self.name = nil
-    ---@type string?
-    self.line = nil
-    ---@type TimetableEntry[]
-    self.stations = {}
-    self.currentStation = 1 -- Index of the current station, or the next station.
+	self.id = id
+	-- TODO: Add loco type, loco haul and required brake force to the timetable data
+	---@type string?
+	self.category = nil
+	---@type string?
+	self.name = nil
+	---@type string?
+	self.line = nil
+	---@type TimetableEntry[]
+	self.stations = {}
+	self.currentStation = 1 -- Index of the current station, or the next station.
 end
 
 --####################################################--
@@ -66,18 +66,18 @@ end
 ---@param name string? The train name.
 ---@param line string? The train line.
 function Timetable:setHeader(category, name, line)
-    self.category = category
-    self.name = name
-    self.line = line
-    self.stations = {}
-    self.currentStation = 1
+	self.category = category
+	self.name = name
+	self.line = line
+	self.stations = {}
+	self.currentStation = 1
 end
 
 ---Sets the planned data of a single station.
 ---@param index integer The station index, starting from 1.
 ---@param entry TimetableEntry The station data.
 function Timetable:setStop(index, entry)
-    self.stations[index] = entry
+	self.stations[index] = entry
 end
 
 ---Sets the actual arrival and departure times of a single station. Does nothing if there is no such station.
@@ -85,18 +85,18 @@ end
 ---@param arrivalAct Time? The actual arrival time, if the train has arrived.
 ---@param departureAct Time? The actual departure time, if the train has departed.
 function Timetable:setStopProgress(index, arrivalAct, departureAct)
-    local entry = self.stations[index]
-    if not entry then
-        return
-    end
-    entry.arrivalAct = arrivalAct
-    entry.departureAct = departureAct
+	local entry = self.stations[index]
+	if not entry then
+		return
+	end
+	entry.arrivalAct = arrivalAct
+	entry.departureAct = departureAct
 end
 
 ---Sets the station the train is currently at or heading to.
 ---@param index integer The station index, starting from 1.
 function Timetable:setCurrentStation(index)
-    self.currentStation = index
+	self.currentStation = index
 end
 
 --##########################################--
@@ -106,61 +106,61 @@ end
 ---Returns whether this timetable has any stations, i.e. whether more than just the train number is known.
 ---@return boolean
 function Timetable:hasStations()
-    return #self.stations > 0
+	return #self.stations > 0
 end
 
 ---Returns the name of the first station in this timetable. The timetable must have at least one station.
 ---@return string
 function Timetable:getFirstStationName()
-    return self.stations[1].name
+	return self.stations[1].name
 end
 
 ---Returns the name of the final station in this timetable. The timetable must have at least one station.
 ---@return string
 function Timetable:getFinalStationName()
-    return self.stations[#self.stations].name
+	return self.stations[#self.stations].name
 end
 
 ---Returns `true` if the train has arrived to the final station.
 ---@return boolean
 function Timetable:isFinished()
-    local finalEntry = self.stations[#self.stations]
-    return finalEntry ~= nil and finalEntry.arrivalAct ~= nil
+	local finalEntry = self.stations[#self.stations]
+	return finalEntry ~= nil and finalEntry.arrivalAct ~= nil
 end
 
 ---Returns whether this train is going through the specified station.
 ---@param station string The station name.
 ---@return boolean
 function Timetable:hasStation(station)
-    for i, entry in ipairs(self.stations) do
-        if entry.name == station then
-            return true
-        end
-    end
-    return false
+	for i, entry in ipairs(self.stations) do
+		if entry.name == station then
+			return true
+		end
+	end
+	return false
 end
 
 ---Returns the state of the station with the given index, based on the actual times and the current station.
 ---@param index integer The station index, starting from 1.
 ---@return TimetableStopState
 function Timetable:getStopState(index)
-    local entry = self.stations[index]
-    if entry and entry.departureAct then
-        return TimetableStopState.SERVED
-    end
-    if index == self.currentStation then
-        -- The train is at its first station before departing, even though no arrival has been recorded there.
-        -- The final station stays current after the arrival, as the train stands there.
-        if entry and (entry.arrivalAct or index == 1) then
-            return TimetableStopState.CURRENT
-        end
-        return TimetableStopState.PENDING
-    end
-    if index < self.currentStation then
-        -- Normally a station which has been left has its departure time, but the train could have been seen there only on the arrival.
-        return entry and entry.arrivalAct and TimetableStopState.SERVED or TimetableStopState.SKIPPED
-    end
-    return TimetableStopState.PENDING
+	local entry = self.stations[index]
+	if entry and entry.departureAct then
+		return TimetableStopState.SERVED
+	end
+	if index == self.currentStation then
+		-- The train is at its first station before departing, even though no arrival has been recorded there.
+		-- The final station stays current after the arrival, as the train stands there.
+		if entry and (entry.arrivalAct or index == 1) then
+			return TimetableStopState.CURRENT
+		end
+		return TimetableStopState.PENDING
+	end
+	if index < self.currentStation then
+		-- Normally a station which has been left has its departure time, but the train could have been seen there only on the arrival.
+		return entry and entry.arrivalAct and TimetableStopState.SERVED or TimetableStopState.SKIPPED
+	end
+	return TimetableStopState.PENDING
 end
 
 ---Returns the priority of this train: the higher, the more important it is to let it go first.
@@ -168,37 +168,37 @@ end
 ---3 for express and long-distance trains (`E`, `M`), 2 for regional trains (`R`), 1 for the other ones (e.g. freight trains, `T`).
 ---@return integer
 function Timetable:getPriority()
-    local category = self.category and CATEGORY_PRIORITIES[self.category:upper()]
-    return category or LETTER_PRIORITIES[self.id:sub(1, 1):upper()] or 1
+	local category = self.category and CATEGORY_PRIORITIES[self.category:upper()]
+	return category or LETTER_PRIORITIES[self.id:sub(1, 1):upper()] or 1
 end
 
 ---Returns whether this train is a regional one (see `:getPriority()`), which takes the suburban tracks where there are any.
 ---@return boolean
 function Timetable:isRegional()
-    return self:getPriority() == 2
+	return self:getPriority() == 2
 end
 
 ---Returns the maximum speed of this train in km/h: the last one given in this timetable up to the current station,
 ---the first one given after it if there is none, or a default speed for its priority (see `Timetable.DEFAULT_SPEEDS`).
 ---@return number
 function Timetable:getMaxSpeed()
-    local speed = nil
-    for i, entry in ipairs(self.stations) do
-        if entry.speed and (i <= self.currentStation or not speed) then
-            speed = entry.speed
-        end
-        if i >= self.currentStation and speed then
-            break
-        end
-    end
-    return speed or Timetable.DEFAULT_SPEEDS[self:getPriority()]
+	local speed = nil
+	for i, entry in ipairs(self.stations) do
+		if entry.speed and (i <= self.currentStation or not speed) then
+			speed = entry.speed
+		end
+		if i >= self.currentStation and speed then
+			break
+		end
+	end
+	return speed or Timetable.DEFAULT_SPEEDS[self:getPriority()]
 end
 
 ---Returns how many seconds this train needs to go the given distance at its maximum speed.
 ---@param km number The distance, in kilometers.
 ---@return number
 function Timetable:getRunningTime(km)
-    return km / self:getMaxSpeed() * 3600
+	return km / self:getMaxSpeed() * 3600
 end
 
 ---Returns how many seconds this train will stand at the given stations, by this timetable.
@@ -208,14 +208,14 @@ end
 ---@param now Time The current time.
 ---@return number
 function Timetable:getStoppingTime(stations, now)
-    local total = 0
-    for i, entry in ipairs(self.stations) do
-        if stations[entry.name] and not entry.departureAct and entry.arrival and entry.departure then
-            local from = entry.arrivalAct and math.max(entry.arrival:getInt(), now:getInt()) or entry.arrival:getInt()
-            total = total + math.max(entry.departure:getInt() - from, 0)
-        end
-    end
-    return total
+	local total = 0
+	for i, entry in ipairs(self.stations) do
+		if stations[entry.name] and not entry.departureAct and entry.arrival and entry.departure then
+			local from = entry.arrivalAct and math.max(entry.arrival:getInt(), now:getInt()) or entry.arrival:getInt()
+			total = total + math.max(entry.departure:getInt() - from, 0)
+		end
+	end
+	return total
 end
 
 --######################################--
@@ -224,36 +224,36 @@ end
 
 ---Prints the current state of this timetable to the log.
 function Timetable:examine()
-    _Log.write("========================================================================================================", Severity.DEBUG)
-    _Log.write("        > Timetable for train: " .. self.id, Severity.DEBUG)
-    _Log.write("                         | Arrival             | Departure           |       |       |       |       ", Severity.DEBUG)
-    _Log.write("     Station             | Plan  | Act   | +/- | Plan  | Act   | +/- | Track | Speed | Km    | Tracks", Severity.DEBUG)
-    _Log.write("-------------------------|-------|-------|-----|-------|-------|-----|-------|-------|-------|-------", Severity.DEBUG)
-    for i, station in ipairs(self.stations) do
-        local strCurrent = self.currentStation == i and ">>>" or "   "
-        local strStation = Utils.strPad(station.name, 20)
-        local strArr = Utils.strPad(station.arrival and TimeUtils.timeToStr(station.arrival, true) or "  |  ", 7)
-        local strArrAct = Utils.strPad(station.arrivalAct and TimeUtils.timeToStr(station.arrivalAct, true) or "", 7)
-        local arrDelay = station.arrival and station.arrivalAct and (station.arrivalAct - station.arrival):getInt()
-        local strArrDelay = Utils.strPad(arrDelay and (arrDelay >= 60 and "+" .. math.floor(arrDelay / 60) or tostring(math.floor(arrDelay / 60))) or "", 5)
-        local strDep = Utils.strPad(station.departure and TimeUtils.timeToStr(station.departure, true) or "", 7)
-        local strDepAct = Utils.strPad(station.departureAct and TimeUtils.timeToStr(station.departureAct, true) or "", 7)
-        local depDelay = station.departure and station.departureAct and (station.departureAct - station.departure):getInt()
-        local strDepDelay = Utils.strPad(depDelay and (depDelay >= 60 and "+" .. math.floor(depDelay / 60) or tostring(math.floor(depDelay / 60))) or "", 5)
-        local strTrack = Utils.strPad(station.track or "", 5)
-        local strSpeed = Utils.strPad(station.speed and tostring(station.speed) or "", 5)
-        local strKm = Utils.strPad(station.km and tostring(station.km) or "", 7)
-        local strTracks = Utils.strPad(station.tracks and tostring(station.tracks) or "", 5)
-        _Log.write(string.format("%s %s |%s|%s|%s|%s|%s|%s| %s | %s |%s| %s", strCurrent, strStation, strArr, strArrAct, strArrDelay, strDep, strDepAct, strDepDelay, strTrack, strSpeed, strKm, strTracks), Severity.DEBUG)
-    end
-    _Log.write("========================================================================================================", Severity.DEBUG)
+	_Log.write("========================================================================================================", Severity.DEBUG)
+	_Log.write("        > Timetable for train: " .. self.id, Severity.DEBUG)
+	_Log.write("                         | Arrival             | Departure           |       |       |       |       ", Severity.DEBUG)
+	_Log.write("     Station             | Plan  | Act   | +/- | Plan  | Act   | +/- | Track | Speed | Km    | Tracks", Severity.DEBUG)
+	_Log.write("-------------------------|-------|-------|-----|-------|-------|-----|-------|-------|-------|-------", Severity.DEBUG)
+	for i, station in ipairs(self.stations) do
+		local strCurrent = self.currentStation == i and ">>>" or "   "
+		local strStation = Utils.strPad(station.name, 20)
+		local strArr = Utils.strPad(station.arrival and TimeUtils.timeToStr(station.arrival, true) or "  |  ", 7)
+		local strArrAct = Utils.strPad(station.arrivalAct and TimeUtils.timeToStr(station.arrivalAct, true) or "", 7)
+		local arrDelay = station.arrival and station.arrivalAct and (station.arrivalAct - station.arrival):getInt()
+		local strArrDelay = Utils.strPad(arrDelay and (arrDelay >= 60 and "+" .. math.floor(arrDelay / 60) or tostring(math.floor(arrDelay / 60))) or "", 5)
+		local strDep = Utils.strPad(station.departure and TimeUtils.timeToStr(station.departure, true) or "", 7)
+		local strDepAct = Utils.strPad(station.departureAct and TimeUtils.timeToStr(station.departureAct, true) or "", 7)
+		local depDelay = station.departure and station.departureAct and (station.departureAct - station.departure):getInt()
+		local strDepDelay = Utils.strPad(depDelay and (depDelay >= 60 and "+" .. math.floor(depDelay / 60) or tostring(math.floor(depDelay / 60))) or "", 5)
+		local strTrack = Utils.strPad(station.track or "", 5)
+		local strSpeed = Utils.strPad(station.speed and tostring(station.speed) or "", 5)
+		local strKm = Utils.strPad(station.km and tostring(station.km) or "", 7)
+		local strTracks = Utils.strPad(station.tracks and tostring(station.tracks) or "", 5)
+		_Log.write(string.format("%s %s |%s|%s|%s|%s|%s|%s| %s | %s |%s| %s", strCurrent, strStation, strArr, strArrAct, strArrDelay, strDep, strDepAct, strDepDelay, strTrack, strSpeed, strKm, strTracks), Severity.DEBUG)
+	end
+	_Log.write("========================================================================================================", Severity.DEBUG)
 end
 
 ---Sends an information about this timetable to the log.
 ---@param text string The message to be written.
 ---@param severity LogSeverity The message severity.
 function Timetable:say(text, severity)
-    _Log.write(string.format("%s: %s", self.id, text), severity)
+	_Log.write(string.format("%s: %s", self.id, text), severity)
 end
 
 return Timetable

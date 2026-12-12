@@ -70,100 +70,100 @@ Protocol.VERSION = {5, 20, 0, 0xFF}
 ---The opcodes of the messages.
 ---@enum ProtocolOp
 Protocol.Op = {
-    PRINT = 0x01,
-    NOTIFY = 0x02,
-    HIGHLIGHT_TILE = 0x03,
-    SET_RANDOM_SEED = 0x04,
-    SET_SIM_TIME = 0x05,
-    SET_TRACK = 0x12,
-    SET_SWITCH = 0x13,
-    SET_SEMAPHORE = 0x14,
-    SET_BLOCKADE = 0x15,
-    SET_SEMAPHORE_SIGNS = 0x16,
-    SET_BLOCKADE_CLOSED = 0x17,
-    SET_BLOCKADE_ADMITTED = 0x18,
-    SET_BLOCKADE_QUEUE = 0x19,
-    SET_TRACK_RESERVATION = 0x21,
-    INC_TRACK_VEHICLE = 0x24,
-    DEC_TRACK_VEHICLE = 0x25,
-    SET_TIMETABLE = 0x30,
-    SET_TIMETABLE_STOP = 0x31,
-    SET_TIMETABLE_STOP_PROGRESS = 0x32,
-    SET_TIMETABLE_CURRENT_STOP = 0x33,
-    SET_VEHICLE_TIMETABLE = 0x34,
-    SET_TRAIN_CONSIST = 0x35,
-    SET_TRAIN_STATUS = 0x36,
-    SIM_EVENT = 0x40,
-    SCENERY_SCRIPT_RESUMED = 0x41,
-    CLIENT_COMMAND = 0x42,
-    SIM_VEHICLE_NAME = 0x43,
-    SIM_MEMCELL_VALUE = 0x44,
-    SIM_EVENT_EXISTS = 0x45,
-    SIM_EVENT_END = 0x46,
-    SIM_PROJECT_FILE = 0x47,
-    SCENERY_CALLBACK = 0x48,
-    SCENERY_CALLBACK_END = 0x49,
-    SIM_VEHICLE_SCENERY_NAME = 0x4A,
-    SIM_VEHICLE_DATA = 0x4B,
-    SIM_VEHICLE_COUPLER = 0x4C,
-    SIM_VEHICLE_CABS = 0x4D,
-    SIM_VEHICLE_NEXT_ISOLATED = 0x4E,
-    SIM_ISOLATED_LENGTH = 0x4F,
-    DISPATCH_SIM_EVENT = 0x50,
-    SEND_VEHICLE_COMMAND = 0x51,
-    UPDATE_SIM_MEMCELL = 0x52,
-    SPAWN_TRAINSET = 0x53,
-    WRITE_SIM_FILE = 0x54,
-    SEND_VEHICLE_TIMETABLE = 0x55,
-    INIT_SCHEMATIC = 0xF0,
-    INIT_TRACK = 0xF2,
-    INIT_SWITCH = 0xF3,
-    INIT_SEMAPHORE = 0xF4,
-    INIT_BLOCKADE = 0xF5,
-    INIT_VEHICLE = 0xF6,
-    INIT_TIMETABLE = 0xF7,
-    INIT_SIM_EVENT = 0xF8,
-    NEXT_TICK = 0xFF,
+	PRINT = 0x01,
+	NOTIFY = 0x02,
+	HIGHLIGHT_TILE = 0x03,
+	SET_RANDOM_SEED = 0x04,
+	SET_SIM_TIME = 0x05,
+	SET_TRACK = 0x12,
+	SET_SWITCH = 0x13,
+	SET_SEMAPHORE = 0x14,
+	SET_BLOCKADE = 0x15,
+	SET_SEMAPHORE_SIGNS = 0x16,
+	SET_BLOCKADE_CLOSED = 0x17,
+	SET_BLOCKADE_ADMITTED = 0x18,
+	SET_BLOCKADE_QUEUE = 0x19,
+	SET_TRACK_RESERVATION = 0x21,
+	INC_TRACK_VEHICLE = 0x24,
+	DEC_TRACK_VEHICLE = 0x25,
+	SET_TIMETABLE = 0x30,
+	SET_TIMETABLE_STOP = 0x31,
+	SET_TIMETABLE_STOP_PROGRESS = 0x32,
+	SET_TIMETABLE_CURRENT_STOP = 0x33,
+	SET_VEHICLE_TIMETABLE = 0x34,
+	SET_TRAIN_CONSIST = 0x35,
+	SET_TRAIN_STATUS = 0x36,
+	SIM_EVENT = 0x40,
+	SCENERY_SCRIPT_RESUMED = 0x41,
+	CLIENT_COMMAND = 0x42,
+	SIM_VEHICLE_NAME = 0x43,
+	SIM_MEMCELL_VALUE = 0x44,
+	SIM_EVENT_EXISTS = 0x45,
+	SIM_EVENT_END = 0x46,
+	SIM_PROJECT_FILE = 0x47,
+	SCENERY_CALLBACK = 0x48,
+	SCENERY_CALLBACK_END = 0x49,
+	SIM_VEHICLE_SCENERY_NAME = 0x4A,
+	SIM_VEHICLE_DATA = 0x4B,
+	SIM_VEHICLE_COUPLER = 0x4C,
+	SIM_VEHICLE_CABS = 0x4D,
+	SIM_VEHICLE_NEXT_ISOLATED = 0x4E,
+	SIM_ISOLATED_LENGTH = 0x4F,
+	DISPATCH_SIM_EVENT = 0x50,
+	SEND_VEHICLE_COMMAND = 0x51,
+	UPDATE_SIM_MEMCELL = 0x52,
+	SPAWN_TRAINSET = 0x53,
+	WRITE_SIM_FILE = 0x54,
+	SEND_VEHICLE_TIMETABLE = 0x55,
+	INIT_SCHEMATIC = 0xF0,
+	INIT_TRACK = 0xF2,
+	INIT_SWITCH = 0xF3,
+	INIT_SEMAPHORE = 0xF4,
+	INIT_BLOCKADE = 0xF5,
+	INIT_VEHICLE = 0xF6,
+	INIT_TIMETABLE = 0xF7,
+	INIT_SIM_EVENT = 0xF8,
+	NEXT_TICK = 0xFF,
 }
 
 ---The kinds of the highlights of the tiles (`HIGHLIGHT_TILE`): a short flash to see a tile, or a tile with what keeps a route from being set.
 ---@enum HighlightType
 Protocol.HighlightType = {
-    FLASH = 0,
-    PROBLEM = 1,
+	FLASH = 0,
+	PROBLEM = 1,
 }
 
 ---The byte of each semaphore image. Some images share a byte, as they look the same.
 ---@type table<string, integer>
 Protocol.IMAGES = {
-    uszk = 0x00, ciemny = 0x00,
-    s1 = 0x01, s2 = 0x02, s3 = 0x03, s4 = 0x04, s5 = 0x05, s6 = 0x06, s7 = 0x07, s8 = 0x08, s9 = 0x09, s10 = 0x0A, s11 = 0x0B, s12 = 0x0C, s13 = 0x0D,
-    os1 = 0x05, os2 = 0x02, os3 = 0x03, os4 = 0x04,
-    s1a = 0x21, s10a = 0x2A, s11a = 0x2B, s12a = 0x2C, s13a = 0x2D,
-    sr1 = 0x41, sr2 = 0x42, sr3 = 0x43,
-    ms1 = 0x80, ms2 = 0x81,
-    sz = 0xFF, sz1 = 0xFF,
+	uszk = 0x00, ciemny = 0x00,
+	s1 = 0x01, s2 = 0x02, s3 = 0x03, s4 = 0x04, s5 = 0x05, s6 = 0x06, s7 = 0x07, s8 = 0x08, s9 = 0x09, s10 = 0x0A, s11 = 0x0B, s12 = 0x0C, s13 = 0x0D,
+	os1 = 0x05, os2 = 0x02, os3 = 0x03, os4 = 0x04,
+	s1a = 0x21, s10a = 0x2A, s11a = 0x2B, s12a = 0x2C, s13a = 0x2D,
+	sr1 = 0x41, sr2 = 0x42, sr3 = 0x43,
+	ms1 = 0x80, ms2 = 0x81,
+	sz = 0xFF, sz1 = 0xFF,
 }
 
 ---The image of each byte. Where images share a byte, this is the one they all look like.
 ---@type table<integer, string>
 Protocol.IMAGE_NAMES = {
-    [0x00] = "uszk",
-    [0x01] = "s1", [0x02] = "s2", [0x03] = "s3", [0x04] = "s4", [0x05] = "s5", [0x06] = "s6", [0x07] = "s7",
-    [0x08] = "s8", [0x09] = "s9", [0x0A] = "s10", [0x0B] = "s11", [0x0C] = "s12", [0x0D] = "s13",
-    [0x21] = "s1a", [0x2A] = "s10a", [0x2B] = "s11a", [0x2C] = "s12a", [0x2D] = "s13a",
-    [0x41] = "sr1", [0x42] = "sr2", [0x43] = "sr3",
-    [0x80] = "ms1", [0x81] = "ms2",
-    [0xFF] = "sz",
+	[0x00] = "uszk",
+	[0x01] = "s1", [0x02] = "s2", [0x03] = "s3", [0x04] = "s4", [0x05] = "s5", [0x06] = "s6", [0x07] = "s7",
+	[0x08] = "s8", [0x09] = "s9", [0x0A] = "s10", [0x0B] = "s11", [0x0C] = "s12", [0x0D] = "s13",
+	[0x21] = "s1a", [0x2A] = "s10a", [0x2B] = "s11a", [0x2C] = "s12a", [0x2D] = "s13a",
+	[0x41] = "sr1", [0x42] = "sr2", [0x43] = "sr3",
+	[0x80] = "ms1", [0x81] = "ms2",
+	[0xFF] = "sz",
 }
 
 ---The notification colors by their bytes.
 ---@type NotificationColor[]
 Protocol.NOTIFICATION_COLORS = {
-    NotificationColor.GREEN,
-    NotificationColor.RED,
-    NotificationColor.GRAY,
-    NotificationColor.ORANGE,
+	NotificationColor.GREEN,
+	NotificationColor.RED,
+	NotificationColor.GRAY,
+	NotificationColor.ORANGE,
 }
 
 ---The number sent instead of a time when there is none.
@@ -181,7 +181,7 @@ local SPEED_NONE = 0xFF
 ---@param n integer The bit, from 1 (the lowest).
 ---@return boolean
 local function getBit(byte, n)
-    return math.floor(byte / 2 ^ (n - 1)) % 2 == 1
+	return math.floor(byte / 2 ^ (n - 1)) % 2 == 1
 end
 
 ---Returns whether a reader of this version can read the files of the given version.
@@ -190,7 +190,7 @@ end
 ---@param version integer[] The version read from the file: major, minor, and the rest.
 ---@return boolean
 function Protocol.canRead(version)
-    return version[1] == Protocol.VERSION[1] and version[2] <= Protocol.VERSION[2]
+	return version[1] == Protocol.VERSION[1] and version[2] <= Protocol.VERSION[2]
 end
 
 ---Returns whether the given version is older than the given major and minor version.
@@ -199,7 +199,7 @@ end
 ---@param minor integer The minor version.
 ---@return boolean
 function Protocol.isOlderThan(version, major, minor)
-    return version[1] < major or (version[1] == major and version[2] < minor)
+	return version[1] < major or (version[1] == major and version[2] < minor)
 end
 
 ---Returns the given non-negative integer as the given number of bytes, the highest first.
@@ -207,12 +207,12 @@ end
 ---@param count integer The number of bytes.
 ---@return integer[]
 function Protocol.intToBytes(n, count)
-    local bytes = {}
-    for i = count, 1, -1 do
-        bytes[i] = n % 256
-        n = math.floor(n / 256)
-    end
-    return bytes
+	local bytes = {}
+	for i = count, 1, -1 do
+		bytes[i] = n % 256
+		n = math.floor(n / 256)
+	end
+	return bytes
 end
 
 ---Returns the number sent for the given time: the seconds since 00:00 of day 0, with the fractions dropped.
@@ -221,22 +221,22 @@ end
 ---@param time Time? The time.
 ---@return integer, boolean?
 function Protocol.encodeTime(time)
-    if not time then
-        return Protocol.NO_TIME
-    end
-    local n = math.floor(time:getInt())
-    if n < 0 or n >= Protocol.NO_TIME then
-        return Protocol.NO_TIME, true
-    end
-    return n
+	if not time then
+		return Protocol.NO_TIME
+	end
+	local n = math.floor(time:getInt())
+	if n < 0 or n >= Protocol.NO_TIME then
+		return Protocol.NO_TIME, true
+	end
+	return n
 end
 
 ---Returns the time of the given number, or `nil` if it is `Protocol.NO_TIME`. See `Protocol.encodeTime()`.
 ---@param n integer The number.
 ---@return Time?
 function Protocol.decodeTime(n)
-    -- `Time` normalizes the seconds into days, hours, minutes and seconds.
-    return n ~= Protocol.NO_TIME and Time({s = n}) or nil
+	-- `Time` normalizes the seconds into days, hours, minutes and seconds.
+	return n ~= Protocol.NO_TIME and Time({s = n}) or nil
 end
 
 ---Returns the byte of a speed. Since protocol 5.3, the speed and the next speed of a semaphore are encoded the same way:
@@ -245,15 +245,15 @@ end
 ---@param speed integer? The speed.
 ---@return integer
 function Protocol.encodeSpeed(speed)
-    if speed == nil then
-        return SPEED_NONE
-    elseif speed == math.huge then
-        return SPEED_VMAX
-    elseif speed == Speed.DIM then
-        return SPEED_DIM
-    end
-    assert(speed >= 0 and speed <= 250, "Speed out of range: " .. tostring(speed))
-    return speed
+	if speed == nil then
+		return SPEED_NONE
+	elseif speed == math.huge then
+		return SPEED_VMAX
+	elseif speed == Speed.DIM then
+		return SPEED_DIM
+	end
+	assert(speed >= 0 and speed <= 250, "Speed out of range: " .. tostring(speed))
+	return speed
 end
 
 ---Returns the speed of the given byte: `math.huge` for Vmax, `Speed.DIM` for a dimmed semaphore, or `nil` for none.
@@ -265,22 +265,22 @@ end
 ---@param version integer[] The version of the file.
 ---@return integer?
 function Protocol.decodeSpeed(byte, isNext, version)
-    if Protocol.isOlderThan(version, 5, 3) then
-        if byte == 0xFF then
-            return isNext and math.huge or Speed.DIM
-        elseif byte == 0x01 and not isNext then
-            return math.huge
-        end
-        return byte
-    end
-    if byte == SPEED_NONE then
-        return nil
-    elseif byte == SPEED_VMAX then
-        return math.huge
-    elseif byte == SPEED_DIM then
-        return Speed.DIM
-    end
-    return byte
+	if Protocol.isOlderThan(version, 5, 3) then
+		if byte == 0xFF then
+			return isNext and math.huge or Speed.DIM
+		elseif byte == 0x01 and not isNext then
+			return math.huge
+		end
+		return byte
+	end
+	if byte == SPEED_NONE then
+		return nil
+	elseif byte == SPEED_VMAX then
+		return math.huge
+	elseif byte == SPEED_DIM then
+		return Speed.DIM
+	end
+	return byte
 end
 
 ---Returns the byte of the state of a track: bit 1 - occupied, bit 2 - reserved.
@@ -288,14 +288,14 @@ end
 ---@param reserved boolean Whether the track is reserved.
 ---@return integer
 function Protocol.encodeTrackState(occupied, reserved)
-    return (occupied and 1 or 0) + (reserved and 2 or 0)
+	return (occupied and 1 or 0) + (reserved and 2 or 0)
 end
 
 ---Returns whether the track is occupied and whether it is reserved, from the byte of its state. See `Protocol.encodeTrackState()`.
 ---@param byte integer The byte.
 ---@return boolean, boolean
 function Protocol.decodeTrackState(byte)
-    return getBit(byte, 1), getBit(byte, 2)
+	return getBit(byte, 1), getBit(byte, 2)
 end
 
 ---Returns the byte of the state of a switch: bit 1 - the "+" position, bit 5 - forced ("rozprucie").
@@ -304,7 +304,7 @@ end
 ---@param forced boolean Whether the switch is forced.
 ---@return integer
 function Protocol.encodeSwitchState(state, forced)
-    return (state and 1 or 0) + (forced and 16 or 0)
+	return (state and 1 or 0) + (forced and 16 or 0)
 end
 
 ---Returns the position of the switch (`true` for "+") and whether it is forced, from the byte of its state.
@@ -313,11 +313,11 @@ end
 ---@param version integer[] The version of the file.
 ---@return boolean, boolean
 function Protocol.decodeSwitchState(byte, version)
-    local state = getBit(byte, 1)
-    if Protocol.isOlderThan(version, 5, 2) then
-        state = not state
-    end
-    return state, getBit(byte, 5)
+	local state = getBit(byte, 1)
+	if Protocol.isOlderThan(version, 5, 2) then
+		state = not state
+	end
+	return state, getBit(byte, 5)
 end
 
 ---A vehicle of the consist of a train (see `SET_TRAIN_CONSIST`): its ID in the log file, and whether it is turned the other way,
@@ -329,25 +329,25 @@ end
 ---@param vehicles ConsistVehicle[] The vehicles.
 ---@return string
 function Protocol.encodeConsist(vehicles)
-    local parts = {}
-    for i, vehicle in ipairs(vehicles) do
-        table.insert(parts, (vehicle.reversed and "-" or "") .. vehicle.id)
-    end
-    return table.concat(parts, ",")
+	local parts = {}
+	for i, vehicle in ipairs(vehicles) do
+		table.insert(parts, (vehicle.reversed and "-" or "") .. vehicle.id)
+	end
+	return table.concat(parts, ",")
 end
 
 ---Returns the vehicles of a consist from its text (see `Protocol.encodeConsist()`). What is not a number is left out.
 ---@param text string The text.
 ---@return ConsistVehicle[]
 function Protocol.decodeConsist(text)
-    local vehicles = {}
-    for part in text:gmatch("[^,]+") do
-        local number = tonumber(part)
-        if number then
-            table.insert(vehicles, {id = math.abs(number), reversed = part:sub(1, 1) == "-"})
-        end
-    end
-    return vehicles
+	local vehicles = {}
+	for part in text:gmatch("[^,]+") do
+		local number = tonumber(part)
+		if number then
+			table.insert(vehicles, {id = math.abs(number), reversed = part:sub(1, 1) == "-"})
+		end
+	end
+	return vehicles
 end
 
 ---A train waiting to go onto a blockade (see `SET_BLOCKADE_QUEUE`): its timetable ID, the way it goes (see `BlockadeDirection`), whether
@@ -362,16 +362,16 @@ end
 ---@param entries LineQueueEntry[] The trains.
 ---@return string
 function Protocol.encodeLineQueue(entries)
-    local parts = {}
-    for i, entry in ipairs(entries) do
-        local fields = {entry.timetableID, tostring(entry.direction), entry.ready and "1" or "0", tostring(Protocol.encodeTime(entry.since)),
-            entry.reason and tostring(entry.reason) or "", entry.by or ""}
-        for j, field in ipairs(fields) do
-            fields[j] = field:gsub("[,;]", "")
-        end
-        table.insert(parts, table.concat(fields, ","))
-    end
-    return table.concat(parts, ";")
+	local parts = {}
+	for i, entry in ipairs(entries) do
+		local fields = {entry.timetableID, tostring(entry.direction), entry.ready and "1" or "0", tostring(Protocol.encodeTime(entry.since)),
+			entry.reason and tostring(entry.reason) or "", entry.by or ""}
+		for j, field in ipairs(fields) do
+			fields[j] = field:gsub("[,;]", "")
+		end
+		table.insert(parts, table.concat(fields, ","))
+	end
+	return table.concat(parts, ";")
 end
 
 ---Returns the trains waiting to go onto a blockade from their text (see `Protocol.encodeLineQueue()`). An entry without a timetable ID
@@ -379,26 +379,26 @@ end
 ---@param text string The text.
 ---@return LineQueueEntry[]
 function Protocol.decodeLineQueue(text)
-    local entries = {}
-    for part in text:gmatch("[^;]+") do
-        local fields = {}
-        for field in (part .. ","):gmatch("([^,]*),") do
-            table.insert(fields, field)
-        end
-        local direction = tonumber(fields[2])
-        if fields[1] and fields[1] ~= "" and direction then
-            local since = tonumber(fields[4])
-            table.insert(entries, {
-                timetableID = fields[1],
-                direction = direction,
-                ready = fields[3] == "1",
-                since = since and Protocol.decodeTime(since) or nil,
-                reason = tonumber(fields[5]),
-                by = fields[6] ~= "" and fields[6] or nil,
-            })
-        end
-    end
-    return entries
+	local entries = {}
+	for part in text:gmatch("[^;]+") do
+		local fields = {}
+		for field in (part .. ","):gmatch("([^,]*),") do
+			table.insert(fields, field)
+		end
+		local direction = tonumber(fields[2])
+		if fields[1] and fields[1] ~= "" and direction then
+			local since = tonumber(fields[4])
+			table.insert(entries, {
+				timetableID = fields[1],
+				direction = direction,
+				ready = fields[3] == "1",
+				since = since and Protocol.decodeTime(since) or nil,
+				reason = tonumber(fields[5]),
+				by = fields[6] ~= "" and fields[6] or nil,
+			})
+		end
+	end
+	return entries
 end
 
 ---Returns the text of a station track, as the texts of the messages give it, e.g. the place named by the status of a train
@@ -407,7 +407,7 @@ end
 ---@param track string? The station track.
 ---@return string
 function Protocol.encodeStationTrack(station, track)
-    return track and string.format("%s, tor %s", station, track) or station
+	return track and string.format("%s, tor %s", station, track) or station
 end
 
 ---Returns the name of the station and the station track of the given text, see `Protocol.encodeStationTrack()`, or `nil` if the text
@@ -415,22 +415,22 @@ end
 ---@param text string The text.
 ---@return string?, string?
 function Protocol.decodeStationTrack(text)
-    local station, track = text:match("^(.+), tor (%S+)$")
-    return station, track
+	local station, track = text:match("^(.+), tor (%S+)$")
+	return station, track
 end
 
 ---Returns the byte of a flag: `1` if it is set, `0` otherwise.
 ---@param flag boolean? The flag.
 ---@return integer
 function Protocol.encodeFlag(flag)
-    return flag and 1 or 0
+	return flag and 1 or 0
 end
 
 ---Returns the flag of the given byte, see `Protocol.encodeFlag()`.
 ---@param byte integer The byte.
 ---@return boolean
 function Protocol.decodeFlag(byte)
-    return byte == 1
+	return byte == 1
 end
 
 ---Returns the byte of a value of the given enum, e.g. a `BlockadeDirection` or a `SemaphoreType`: the value itself.
@@ -439,12 +439,12 @@ end
 ---@param value integer The value.
 ---@return integer
 function Protocol.encodeEnum(enum, value)
-    for name, v in pairs(enum) do
-        if v == value then
-            return value
-        end
-    end
-    error(string.format("%s is not a value of the enum", tostring(value)))
+	for name, v in pairs(enum) do
+		if v == value then
+			return value
+		end
+	end
+	error(string.format("%s is not a value of the enum", tostring(value)))
 end
 
 ---Returns the value of the given enum of the given byte, or `nil` if it has no such value, see `Protocol.encodeEnum()`.
@@ -452,12 +452,12 @@ end
 ---@param byte integer The byte.
 ---@return integer?
 function Protocol.decodeEnum(enum, byte)
-    for name, v in pairs(enum) do
-        if v == byte then
-            return byte
-        end
-    end
-    return nil
+	for name, v in pairs(enum) do
+		if v == byte then
+			return byte
+		end
+	end
+	return nil
 end
 
 ---Returns the byte of a value of an enum which may be missing, e.g. the reason of a train status (`SET_TRAIN_STATUS`), where none
@@ -465,14 +465,14 @@ end
 ---@param value integer? The value, from 0 to 254.
 ---@return integer
 function Protocol.encodeOptionalEnum(value)
-    return value or 0xFF
+	return value or 0xFF
 end
 
 ---Returns the value of an enum from its byte, or `nil` for none, see `Protocol.encodeOptionalEnum()`.
 ---@param byte integer The byte.
 ---@return integer?
 function Protocol.decodeOptionalEnum(byte)
-    return byte ~= 0xFF and byte or nil
+	return byte ~= 0xFF and byte or nil
 end
 
 ---Returns the byte of the signs a semaphore shows besides its image: bit 1 - W24, bits 2 and 3 - W26, `1` for the suburban tracks (`p`)
@@ -481,22 +481,22 @@ end
 ---@param w26 boolean? The tracks W26 shows: `true` for the suburban ones, `false` for the long-distance ones, `nil` when it is off.
 ---@return integer
 function Protocol.encodeSemaphoreSigns(w24, w26)
-    local w26Bits = w26 == nil and 0 or (w26 and 1 or 2)
-    return (w24 and 1 or 0) + w26Bits * 2
+	local w26Bits = w26 == nil and 0 or (w26 and 1 or 2)
+	return (w24 and 1 or 0) + w26Bits * 2
 end
 
 ---Returns whether a semaphore shows W24, and the tracks its W26 shows, from the byte of its signs. See `Protocol.encodeSemaphoreSigns()`.
 ---@param byte integer The byte.
 ---@return boolean, boolean?
 function Protocol.decodeSemaphoreSigns(byte)
-    local w26Bits = math.floor(byte / 2) % 4
-    local w26 = nil
-    if w26Bits == 1 then
-        w26 = true
-    elseif w26Bits == 2 then
-        w26 = false
-    end
-    return getBit(byte, 1), w26
+	local w26Bits = math.floor(byte / 2) % 4
+	local w26 = nil
+	if w26Bits == 1 then
+		w26 = true
+	elseif w26Bits == 2 then
+		w26 = false
+	end
+	return getBit(byte, 1), w26
 end
 
 ---Returns the byte of a small number which may be absent, such as the speed or the number of tracks of a timetable stop:
@@ -504,28 +504,28 @@ end
 ---@param n integer? The number.
 ---@return integer
 function Protocol.encodeOptionalByte(n)
-    return n and math.min(n, 255) or 0
+	return n and math.min(n, 255) or 0
 end
 
 ---Returns the number of the given byte, or `nil` if it is `0`. See `Protocol.encodeOptionalByte()`.
 ---@param byte integer The byte.
 ---@return integer?
 function Protocol.decodeOptionalByte(byte)
-    return byte ~= 0 and byte or nil
+	return byte ~= 0 and byte or nil
 end
 
 ---Returns the text sent for a text which may be absent: an empty text if it is absent.
 ---@param text string? The text.
 ---@return string
 function Protocol.encodeOptionalText(text)
-    return text or ""
+	return text or ""
 end
 
 ---Returns the given text, or `nil` if it is empty. See `Protocol.encodeOptionalText()`.
 ---@param text string The text.
 ---@return string?
 function Protocol.decodeOptionalText(text)
-    return text ~= "" and text or nil
+	return text ~= "" and text or nil
 end
 
 ---Returns the text sent for a number which may be absent, e.g. a value of a memory cell: all its digits, so that it is read back
@@ -533,33 +533,33 @@ end
 ---@param n number? The number.
 ---@return string
 function Protocol.encodeOptionalNumber(n)
-    return n and string.format("%.17g", n) or ""
+	return n and string.format("%.17g", n) or ""
 end
 
 ---Returns the number of the given text, or `nil` if it is empty. See `Protocol.encodeOptionalNumber()`.
 ---@param text string The text.
 ---@return number?
 function Protocol.decodeOptionalNumber(text)
-    return text ~= "" and tonumber(text) or nil
+	return text ~= "" and tonumber(text) or nil
 end
 
 ---Returns the byte of the given notification color, see `Protocol.NOTIFICATION_COLORS`.
 ---@param color NotificationColor The color.
 ---@return integer
 function Protocol.encodeNotificationColor(color)
-    for i, c in ipairs(Protocol.NOTIFICATION_COLORS) do
-        if c == color then
-            return i
-        end
-    end
-    error("Unknown notification color")
+	for i, c in ipairs(Protocol.NOTIFICATION_COLORS) do
+		if c == color then
+			return i
+		end
+	end
+	error("Unknown notification color")
 end
 
 ---Returns the notification color of the given byte, or `nil` if there is no such color.
 ---@param byte integer The byte.
 ---@return NotificationColor?
 function Protocol.decodeNotificationColor(byte)
-    return Protocol.NOTIFICATION_COLORS[byte]
+	return Protocol.NOTIFICATION_COLORS[byte]
 end
 
 --######################################################--
@@ -579,15 +579,15 @@ local BLOCKADE_DIRECTION_TOKENS = {[BlockadeDirection.FORWARD] = "p", [BlockadeD
 ---@param speed number The speed.
 ---@return string
 function Protocol.Command.encodeSpeed(speed)
-    return speed == math.huge and "1" or tostring(speed)
+	return speed == math.huge and "1" or tostring(speed)
 end
 
 ---Returns the speed of the given token. See `Protocol.Command.encodeSpeed()`.
 ---@param token string The token.
 ---@return number?
 function Protocol.Command.decodeSpeed(token)
-    local speed = tonumber(token)
-    return speed == 1 and math.huge or speed
+	local speed = tonumber(token)
+	return speed == 1 and math.huge or speed
 end
 
 ---Returns the token of what the next semaphore displays: its speed (see `Protocol.Command.encodeSpeed()`),
@@ -595,10 +595,10 @@ end
 ---@param next number|string The next speed, or the ID of the next semaphore.
 ---@return string
 function Protocol.Command.encodeNext(next)
-    if type(next) == "string" then
-        return ":" .. next
-    end
-    return Protocol.Command.encodeSpeed(next)
+	if type(next) == "string" then
+		return ":" .. next
+	end
+	return Protocol.Command.encodeSpeed(next)
 end
 
 ---Returns the next speed, or the ID of the next semaphore, of the given token. See `Protocol.Command.encodeNext()`.
@@ -606,57 +606,57 @@ end
 ---@param token string The token.
 ---@return number|string
 function Protocol.Command.decodeNext(token)
-    local speed = Protocol.Command.decodeSpeed(token)
-    if speed then
-        return speed
-    end
-    return token:sub(1, 1) == ":" and token:sub(2) or token
+	local speed = Protocol.Command.decodeSpeed(token)
+	if speed then
+		return speed
+	end
+	return token:sub(1, 1) == ":" and token:sub(2) or token
 end
 
 ---Returns the token of a switch position: `+` or `-`.
 ---@param state boolean `true` for "+", `false` for "-".
 ---@return string
 function Protocol.Command.encodeSwitchState(state)
-    return state and "+" or "-"
+	return state and "+" or "-"
 end
 
 ---Returns the switch position of the given token (`true` for "+"). See `Protocol.Command.encodeSwitchState()`.
 ---@param token string The token.
 ---@return boolean?
 function Protocol.Command.decodeSwitchState(token)
-    if token == "+" then
-        return true
-    elseif token == "-" then
-        return false
-    end
+	if token == "+" then
+		return true
+	elseif token == "-" then
+		return false
+	end
 end
 
 ---Returns the token of a path mode: `t` for a train route, `s` for a shunting route.
 ---@param mode PathMode The path mode.
 ---@return string
 function Protocol.Command.encodePathMode(mode)
-    return PATH_MODE_TOKENS[mode]
+	return PATH_MODE_TOKENS[mode]
 end
 
 ---Returns the path mode of the given token. See `Protocol.Command.encodePathMode()`.
 ---@param token string The token.
 ---@return PathMode?
 function Protocol.Command.decodePathMode(token)
-    return PATH_MODES[token]
+	return PATH_MODES[token]
 end
 
 ---Returns the token of a blockade direction: `p` - forward, `n` - backward, `x` - off.
 ---@param direction BlockadeDirection? The direction. No direction means off.
 ---@return string
 function Protocol.Command.encodeBlockadeDirection(direction)
-    return BLOCKADE_DIRECTION_TOKENS[direction] or "x"
+	return BLOCKADE_DIRECTION_TOKENS[direction] or "x"
 end
 
 ---Returns the blockade direction of the given token. See `Protocol.Command.encodeBlockadeDirection()`.
 ---@param token string The token.
 ---@return BlockadeDirection?
 function Protocol.Command.decodeBlockadeDirection(token)
-    return BLOCKADE_DIRECTIONS[token]
+	return BLOCKADE_DIRECTIONS[token]
 end
 
 return Protocol
