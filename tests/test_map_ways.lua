@@ -64,7 +64,7 @@ end
 
 ---A timetable from A to B.
 local timetable = {
-	id = "R1", stations = {{name = "A"}, {name = "B", track = "1"}},
+	id = "R1", currentStation = 1, stations = {{name = "A"}, {name = "B", track = "1"}},
 	hasStations = function() return true end,
 	getFinalStationName = function() return "B" end,
 	getMaxSpeed = function() return 100 end,

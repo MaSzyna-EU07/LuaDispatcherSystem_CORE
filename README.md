@@ -22,7 +22,7 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `ObjectsBase.lua` | The tracks, switches, semaphores and blockades the shared code reaches through `_Obj`: `Objects` of each side derives from it |
 | `TileGrid.lua` | The grid of tiles a schematic is made of, and the paths on it, found by its index: `Schematic` derives from it |
 | `SchematicIndex.lua` | What is drawn on one schematic: its tracks, switches, semaphores, exits, stations and blockades, and the ways between its exits |
-| `TrainWays.lua` | The ways of the trains through the map: where each train goes, and how far it has to go to a schematic |
+| `TrainWays.lua` | The ways of the trains through the map, through the stations of their timetables: where each train goes, and how far it has to go to a schematic |
 | `MapIndex.lua` | What the indexes of all schematics tell together: the schematic of each station, the station of each track, the tracks which meet, the ends of the scenery, and the stations and the halts with the stops which may come after each one |
 | `Pathfinder/` | Route search on a schematic and the itineraries it produces, and the search of the ways of the trains through the schematics as a whole (`MapPathfinder.lua`) |
 | `Heap.lua` | A binary heap (priority queue), used by the pathfinder |

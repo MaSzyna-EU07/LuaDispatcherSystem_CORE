@@ -66,12 +66,58 @@ function TrainWays.getTarget(timetable)
 	return nil
 end
 
----Returns whether the final station of the given train is on the given schematic, so that its dispatcher leads the train there.
+---Returns whether the final station of the given train is on the given schematic, and so are all the other stations of its timetable on the map
+---it has yet to go through (see `TrainWays.getWaypoints()`), so that its dispatcher leads the train there.
 ---@param timetable Timetable The timetable of the train.
 ---@param schematic Schematic The schematic.
 ---@return boolean
 function TrainWays.endsOn(timetable, schematic)
-	return timetable:hasStations() and _MapIndex:getSchematicForStation(timetable:getFinalStationName()) == schematic
+	if not timetable:hasStations() or _MapIndex:getSchematicForStation(timetable:getFinalStationName()) ~= schematic then
+		return false
+	end
+	for i, waypoint in ipairs(TrainWays.getWaypoints(timetable)) do
+		if waypoint.schematic ~= schematic then
+			return false
+		end
+	end
+	return true
+end
+
+---Returns the stations of the given timetable on the map which the way of its train leads through before it gets to its final station,
+---see `MapPathfinder:setWaypoints()`: from its current station on (see `Timetable.currentStation`), the ones which come one after another
+---on the same schematic as one waypoint. The final station is not one if it is on the map, as the way leads there anyway. Nor is
+---the current station once the train has arrived there or starts there, as it is never ahead of the train then: the train stands there,
+---or has left it, its departure not being confirmed yet (see `ServerTimetable:onOtherTrackEntered()`).
+---A train stops at a station if it has a stopping time there, as for `ServerTimetable.isStop()`.
+---@param timetable Timetable The timetable of the train.
+---@return MapWaypoint[]
+function TrainWays.getWaypoints(timetable)
+	local stations = timetable.stations
+	local last = #stations
+	if last > 0 and _MapIndex:getSchematicForStation(stations[last].name) then
+		last = last - 1
+	end
+	local current = timetable.currentStation
+	local currentEntry = stations[current]
+	if currentEntry and (current == 1 or currentEntry.arrivalAct) then
+		current = current + 1
+	end
+	---@type MapWaypoint[]
+	local waypoints = {}
+	for i = current, last do
+		local entry = stations[i]
+		local schematic = _MapIndex:getSchematicForStation(entry.name)
+		local stops = entry.arrival ~= nil and entry.departure ~= entry.arrival
+		local prev = waypoints[#waypoints]
+		if schematic and prev and prev.schematic == schematic then
+			table.insert(prev.names, entry.name)
+			prev.stops = prev.stops or stops
+			prev.lastStop = stops and i or prev.lastStop
+		elseif schematic then
+			table.insert(waypoints, {schematic = schematic, names = {entry.name}, stops = stops, lastStop = stops and i or nil})
+		end
+	end
+	return waypoints
 end
 
 ---Returns the tiles of the tracks of the final station of the given train on the given schematic, in the order they are tried as the end of its way:
@@ -102,28 +148,34 @@ end
 ---@alias MapPathStart {tile: Tile, head: TrainHead?, canReverse: boolean}
 
 ---Returns the way of the given train from the given exit, or from the given tile, to its final station, through the schematics as a whole.
+---The way leads through the other stations of its timetable on the map in their order (see `TrainWays.getWaypoints()`), the train changing
+---its direction at them if it has to, and leaves out the ones it cannot lead through.
 ---Like the plan of a dispatcher (see `DispatcherTrain:getExitTile()`), the way leads to the track of the final station from the timetable,
 ---or to another track of that station if that one cannot be reached, or only to the schematic of that station if none can,
 ---as the way to a track may differ from the shortest way to its schematic. Returns `nil` if there is no way at all.
 ---Returns as the second value the track of the final station the way leads to, if it leads to one, and as the third one the track
----from the timetable, if it is on that station, so that the caller can tell that another one is taken.
+---from the timetable, if it is on that station, so that the caller can tell that another one is taken. Returns as the fourth value
+---the stations the way leaves out (see `MapPathfinder:getSkippedWaypoints()`).
+---A train whose way ends on the schematic it starts on, as it has no other stations to go through, has a way of that schematic only.
 ---@param timetable Timetable The timetable of the train.
 ---@param schematic Schematic The schematic the train enters.
 ---@param exitIn string? The exit it enters that schematic through, or `nil` if it starts there, e.g. a train which turns around there.
 ---@param start MapPathStart? Where the train standing on that schematic starts from, if it is known.
 ---@param log boolean? Whether to write the work of the pathfinder to the log, see `MapPathfinder:examine()`.
----@return MapPath?, Tile?, Tile?
+---@return MapPath?, Tile?, Tile?, MapWaypoint[]
 function TrainWays.getMapPath(timetable, schematic, exitIn, start, log)
 	local trainTarget = TrainWays.getTarget(timetable)
 	if not trainTarget then
-		return nil
+		return nil, nil, nil, {}
 	end
 	local target = trainTarget.schematic
+	local waypoints = TrainWays.getWaypoints(timetable)
 	---@param targetTile Tile?
-	---@return MapPath?
+	---@return MapPath?, MapWaypoint[]
 	local function find(targetTile)
 		local pathfinder = MapPathfinder(schematic, target)
 		pathfinder:setTrain(timetable)
+		pathfinder:setWaypoints(waypoints)
 		pathfinder:setInboundExit(exitIn)
 		if start then
 			pathfinder:setStartTile(start.tile, start.head, start.canReverse)
@@ -137,19 +189,53 @@ function TrainWays.getMapPath(timetable, schematic, exitIn, start, log)
 			_Log.write(string.format("Target tile for the Map Pathfinder is: %s", targetTile and targetTile:getLocation() or "none"), Severity.DEBUG)
 			pathfinder:examine()
 		end
-		return path
+		return path, pathfinder:getSkippedWaypoints()
 	end
 	if trainTarget.exits then
-		return find(nil)
+		local path, skipped = find(nil)
+		return path, nil, nil, skipped
 	end
+	-- The way only to the schematic of the final station, found once a way to a track leaves out a station, as a track which can be reached
+	-- only from elsewhere must not make the way leave out a station it could lead through.
+	local schematicPath, schematicSkipped = nil, nil
 	local candidates, preferred = TrainWays.getFinalTileCandidates(timetable, target)
 	for i, candidate in ipairs(candidates) do
-		local path = find(candidate)
-		if path then
-			return path, candidate, preferred
+		local path, skipped = find(candidate)
+		if path and #skipped > 0 and not schematicSkipped then
+			schematicPath, schematicSkipped = find(nil)
+		end
+		if path and (#skipped == 0 or #skipped <= #schematicSkipped) then
+			return path, candidate, preferred, skipped
 		end
 	end
-	return find(nil), nil, preferred
+	if not schematicSkipped then
+		schematicPath, schematicSkipped = find(nil)
+	end
+	return schematicPath, nil, preferred, schematicSkipped
+end
+
+---Returns the stations of the given timetable where its train changes its direction on its way through the map (see `TrainWays.getMapPath()`),
+---as the indices of the stations, from its first station on the map: the last station of each waypoint the way leads back from, where the train
+---stops (see `MapWaypoint.lastStop`). A direction change where the train does not stop, as a stopgap, is not one of them.
+---@param timetable Timetable The timetable of the train.
+---@return table<integer, true>
+function TrainWays.getReversalStops(timetable)
+	local stops = {}
+	local schematic = nil
+	for i, entry in ipairs(timetable.stations) do
+		schematic = _MapIndex:getSchematicForStation(entry.name)
+		if schematic then
+			break
+		end
+	end
+	local path = schematic and TrainWays.getMapPath(timetable, schematic, nil)
+	for i, node in ipairs(path or {}) do
+		local stop = node.waypoint and node.waypoint.lastStop
+		if node.reverses and node.exitIn and stop then
+			stops[stop] = true
+		end
+	end
+	return stops
 end
 
 ---Returns whether the way of the given train to its final station leads on from the given position the way it goes: out of the schematic
@@ -174,18 +260,26 @@ function TrainWays.leadsOnFrom(timetable, position)
 	return destination ~= nil and TrainWays.getMapPath(timetable, destination.schematic, destination.warpID) ~= nil
 end
 
----Returns the number of semaphores on the way through the given node of a map path, or `nil` if it is not known.
+---Returns the number of semaphores on the way through the given node of a map path, or `nil` if it is not known,
+---e.g. where the train changes its direction, as the routing information covers going forward only.
 ---@param node MapPathNode The node.
 ---@return integer?
 function TrainWays.getNodeSemaphores(node)
+	if node.reverses then
+		return nil
+	end
 	local info = node.exitIn and node.exitOut and node.schematic.index:getRoutingInfo(node.exitIn, node.exitOut)
 	return info and info.semaphores
 end
 
----Returns how many kilometers the way through the given node of a map path is long, or `nil` if it is not known, see `RoutingInfo.km`.
+---Returns how many kilometers the way through the given node of a map path is long, or `nil` if it is not known, see `RoutingInfo.km`:
+---also where the train changes its direction, see `TrainWays.getNodeSemaphores()`.
 ---@param node MapPathNode The node.
 ---@return number?
 function TrainWays.getNodeLength(node)
+	if node.reverses then
+		return nil
+	end
 	local info = node.exitIn and node.exitOut and node.schematic.index:getRoutingInfo(node.exitIn, node.exitOut)
 	return info and info.km
 end
