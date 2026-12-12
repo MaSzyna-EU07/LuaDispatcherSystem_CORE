@@ -33,6 +33,9 @@ function MapIndex:clear()
 	---The station each track belongs to, keyed by the track ID.
 	---@type table<string, string>
 	self.trackStations = {}
+	---The first tile of each track on each schematic it is on, in the order of the schematics, keyed by the track ID, see `:getTrackTiles()`.
+	---@type table<string, Tile[]>
+	self.trackTiles = {}
 	---The tracks each track meets, on any schematic or through an exit, keyed by the track IDs.
 	---@type table<string, table<string, true>>
 	self.trackNeighbors = {}
@@ -99,6 +102,10 @@ function MapIndex:generate(schematics)
 					self.trackStations[trackID] = self.trackStations[trackID] or trackData.stationID
 				end
 				self.trackLengths[trackID] = self.trackLengths[trackID] or trackData.length
+				if trackData.tiles[1] then
+					self.trackTiles[trackID] = self.trackTiles[trackID] or {}
+					table.insert(self.trackTiles[trackID], trackData.tiles[1])
+				end
 			end
 			for trackID, boundaries in pairs(index.boundaries) do
 				for neighborID, _ in pairs(boundaries) do
@@ -311,6 +318,14 @@ function MapIndex:findTracksWithoutSimCircuit(schematic)
 		end
 	end
 	return missing
+end
+
+---Returns the first tile of the given track on each schematic it is on, in the order of the schematics given to `:generate()`,
+---e.g. to find where a train on that track may be (see `TrainWays.getPositions()`).
+---@param trackID string The track ID.
+---@return Tile[]
+function MapIndex:getTrackTiles(trackID)
+	return self.trackTiles[trackID] or {}
 end
 
 ---Returns the IDs of the tracks the given track meets, on any schematic or through an exit, in alphabetical order.

@@ -7,11 +7,11 @@ local MapIndex = require("lua.core.MapIndex")
 local schematics = {
 	Kot = {index = {
 		stations = {["Kotuń"] = {tiles = {}, hasStationTrack = true}}, boundaries = {}, exits = {},
-		tracks = {Kot_It1 = {stationID = "Kotuń", shuntTarget = {}}, D1 = {}, ItA = {}},
+		tracks = {Kot_It1 = {stationID = "Kotuń", shuntTarget = {}, tiles = {}}, D1 = {tiles = {}}, ItA = {tiles = {}}},
 	}},
 	["Kot-Sdl"] = {index = {
 		stations = {}, boundaries = {}, exits = {},
-		tracks = {D1 = {stationID = "Kotuń"}, ItA = {shuntTarget = {}}, line = {}},
+		tracks = {D1 = {stationID = "Kotuń", tiles = {}}, ItA = {shuntTarget = {}, tiles = {}}, line = {tiles = {}}},
 	}},
 }
 local list = {"Kot", "Kot-Sdl"}

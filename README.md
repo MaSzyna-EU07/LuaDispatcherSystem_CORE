@@ -20,10 +20,11 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `Tile.lua`, `TileDatabase.lua` | A schematic tile and the tile catalogue |
 | `Registry.lua` | A collection of the objects of one kind, keyed by their IDs, which `Objects` of each side keeps for each kind |
 | `ObjectsBase.lua` | The tracks, switches, semaphores and blockades the shared code reaches through `_Obj`: `Objects` of each side derives from it |
-| `TileGrid.lua` | The grid of tiles a schematic is made of: `Schematic` derives from it |
+| `TileGrid.lua` | The grid of tiles a schematic is made of, and the paths on it, found by its index: `Schematic` derives from it |
 | `SchematicIndex.lua` | What is drawn on one schematic: its tracks, switches, semaphores, exits, stations and blockades, and the ways between its exits |
+| `TrainWays.lua` | The ways of the trains through the map: where each train goes, and how far it has to go to a schematic |
 | `MapIndex.lua` | What the indexes of all schematics tell together: the schematic of each station, the station of each track, the tracks which meet, the ends of the scenery, and the stations and the halts with the stops which may come after each one |
-| `Pathfinder/` | Route search on a schematic and the itineraries it produces |
+| `Pathfinder/` | Route search on a schematic and the itineraries it produces, and the search of the ways of the trains through the schematics as a whole (`MapPathfinder.lua`) |
 | `Heap.lua` | A binary heap (priority queue), used by the pathfinder |
 | `Protocol.lua` | The protocols between the server and the client: the binary log file (header, version, opcodes, the encoding of the values) and the tokens of the text commands |
 | `Testing/` | The test cases and their summary (`Test.lua`), and the runner of the test files of a repository and of CORE (`Runner.lua`) |
@@ -63,6 +64,9 @@ Some parts work on the server only, as they need what only the server has:
 
 - `Itinerary:getProblems()`, `Itinerary:canBeDispatched()` and `Itinerary:dispatch()` use `_Obj.lineTraffic`, `_MapIndex` and
   `_ResolveSemaphore`. The server's `Objects` tells the train on a track (`ObjectsBase:getTrackTrain()`), so that the problems name it.
+- `ObjectsBase:getTrainHead()`, `ObjectsBase:getTrainTrackIDs()`, `ObjectsBase:isTrainElectric()` and `ObjectsBase:isLineClosedFor()` tell
+  what only the server knows about the trains and the lines; on the client they tell nothing, so the ways of the trains (`TrainWays`,
+  `MapPathfinder`) are found there as for a train which is nowhere to be found, is not electric and may go onto any line.
 - `MapIndex:generateBlockadeEntries()` and `MapIndex:getBlockadeEntry()` need the blockades the server makes, and `MapIndex:hasSimCircuit()`,
   `MapIndex:findTracksWithoutSimCircuit()` and the length of a track from the simulator (`MapIndex:getTrackLength()`) need `_API`.
   The devices drawn on a schematic are registered by the server's `Objects` once the schematic has been indexed.

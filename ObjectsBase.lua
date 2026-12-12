@@ -84,6 +84,43 @@ function ObjectsBase:getTrackTrain(track)
 	return nil
 end
 
+---Where the front of a train is: the track it has entered last, the track it came from (if known), and if the direction is known,
+---the boundary it has entered that track through (`tile`, the first tile of the track, entered by moving in the direction `dir`).
+---@alias TrainHead {track: string, from: string?, tile: Tile?, dir: integer?}
+
+---Returns where the front of the given train is, or `nil` if it is not known, see `TrainWays.getPositions()`. Only the server follows
+---the trains, so only its `Objects` tells it.
+---@param timetableID string The timetable ID of the train.
+---@return TrainHead?
+function ObjectsBase:getTrainHead(timetableID)
+	return nil
+end
+
+---Returns the IDs of the tracks the given train is on, in alphabetical order, to tell where it may be when its front is not known
+---(see `TrainWays.getPositions()`). Only the server sees the vehicles on the tracks, so only its `Objects` tells them.
+---@param timetableID string The timetable ID of the train.
+---@return string[]
+function ObjectsBase:getTrainTrackIDs(timetableID)
+	return {}
+end
+
+---Returns whether the given train takes its power from the overhead line, or `nil` if it is not known, see `MapPathfinder:setTrain()`.
+---Only the server knows the consists of the trains, so only its `Objects` tells it.
+---@param timetableID string The timetable ID of the train.
+---@return boolean?
+function ObjectsBase:isTrainElectric(timetableID)
+	return nil
+end
+
+---Returns whether the given blockade is closed for the given train, so that its way does not lead onto it (see `MapPathfinder`):
+---closed, with the train not admitted onto it. Only the server lets the trains onto the lines, so only its `Objects` tells it.
+---@param blockade Blockade The blockade.
+---@param timetableID string? The timetable ID of the train, if it is known.
+---@return boolean
+function ObjectsBase:isLineClosedFor(blockade, timetableID)
+	return false
+end
+
 ---Returns a list of blockade IDs, sorted alphabetically.
 ---@return string[]
 function ObjectsBase:getBlockadeList()
