@@ -27,7 +27,8 @@ end
 function SearchQueue:new()
     ---The number of entries added so far, see `SearchEntry.order`.
     self.count = 0
-    ---@type Heap<SearchEntry>
+    ---The entries, see `SearchQueue.isBefore()`. Not `Heap<SearchEntry>`, as LuaLS does not find the methods of a generic class then.
+    ---@type Heap
     self.heap = Heap(SearchQueue.isBefore)
 end
 
@@ -47,6 +48,7 @@ end
 ---@return T?
 function SearchQueue:peek(isCurrent, owner)
     while true do
+        ---@type SearchEntry?
         local entry = self.heap:peek()
         if not entry then
             return nil
