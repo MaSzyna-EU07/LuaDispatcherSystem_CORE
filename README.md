@@ -22,7 +22,7 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `ObjectsBase.lua` | The tracks, switches, semaphores and blockades the shared code reaches through `_Obj`: `Objects` of each side derives from it |
 | `TileGrid.lua` | The grid of tiles a schematic is made of: `Schematic` derives from it |
 | `SchematicIndex.lua` | What is drawn on one schematic: its tracks, switches, semaphores, exits, stations and blockades, and the ways between its exits |
-| `MapIndex.lua` | What the indexes of all schematics tell together: the schematic of each station, the station of each track, the tracks which meet, the ends of the scenery |
+| `MapIndex.lua` | What the indexes of all schematics tell together: the schematic of each station, the station of each track, the tracks which meet, the ends of the scenery, and the stations and the halts with the stops which may come after each one |
 | `Pathfinder/` | Route search on a schematic and the itineraries it produces |
 | `Heap.lua` | A binary heap (priority queue), used by the pathfinder |
 | `Protocol.lua` | The protocols between the server and the client: the binary log file (header, version, opcodes, the encoding of the values) and the tokens of the text commands |
@@ -52,7 +52,8 @@ because the files load each other by that path.
 The shared code loads its own modules, e.g. `utils.lua`, `Utils/TimeUtils.lua` and `Utils/DirUtils.lua`. The server and the client may keep
 them as globals for their own code (`_Utils`, `_Time`, `_Dir`). Each of them defines these before the shared code runs:
 
-- `_Log` with `write(text, severity, weight)`, e.g. `Utils/LogUtils.lua`, which writes to the log of the simulator through `_API` on the server.
+- `_Log` with `write(text, severity, weight)`, e.g. `Utils/LogUtils.lua`, which writes to the log of the simulator through `_API` on the server,
+  and only the errors to the console on the client.
 - `_TileDB`, a `TileDatabase`.
 - `_Obj`, an object derived from `ObjectsBase`: the tracks, switches, semaphores and blockades.
 - On the client, `_Com` with `sendCommand(text)`, for the commands a tile sends.

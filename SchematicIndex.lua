@@ -7,6 +7,18 @@ local SemaphoreType = require("lua.core.Enums.SemaphoreType")
 local Utils = require("lua.core.utils")
 local DirUtils = require("lua.core.Utils.DirUtils")
 
+---A station or a halt on a schematic: the tiles of its name (`Tile.stationName`) there.
+---@class StationIndexData
+---The tiles of the station tracks, by their numbers (`Tile.stationTrack`). A tile without a track ID is left out, as no route can be set to it.
+---@field tracks table<string, Tile>
+---The platform of each station track which has one, by the number of the track.
+---@field platforms table<string, string>
+---All tiles of the name on this schematic.
+---@field tiles Tile[]
+---Whether any of those tiles has the number of a track of a station (`Tile.stationTrack`), also one without a track ID. The name is a station
+---then, otherwise a halt, see `MapIndex:getStopKind()`.
+---@field hasStationTrack boolean
+
 ---What is known about the way between two exits of a schematic (see `SchematicIndex:generateRoutingInfo()`), which the train enters
 ---through the first one, from its entrance semaphore on.
 ---@class RoutingInfo
@@ -75,7 +87,7 @@ function SchematicIndex:new(schematic)
 	---@alias BlockadeIndexData {tracks: string[], semaphores: string[], semaphoresN: string[]}
 	---@type table<string, BlockadeIndexData>
 	self.blockades = {}
-	---@alias StationIndexData {tracks: table<string, Tile>, platforms: table<string, string>}
+	---The stations and the halts on this schematic, by their names (`Tile.stationName`), see `StationIndexData`.
 	---@type table<string, StationIndexData>
 	self.stations = {}
 	---@alias NeighborSchematicIndexData {exits: string[]}
@@ -200,7 +212,7 @@ function SchematicIndex:indexExit(tile)
 	end
 end
 
----Registers the station of the given tile, if it has one, and the station track and platform the tile is.
+---Indexes the station or the halt of the given tile, if it has one, and the station track and platform the tile is.
 ---@private
 ---@param tile Tile The tile.
 function SchematicIndex:indexStation(tile)
@@ -208,7 +220,9 @@ function SchematicIndex:indexStation(tile)
 		return
 	end
 	---@type StationIndexData
-	local stationData = self.stations[tile.stationName] or {tracks = {}, platforms = {}}
+	local stationData = self.stations[tile.stationName] or {tracks = {}, platforms = {}, tiles = {}, hasStationTrack = false}
+	table.insert(stationData.tiles, tile)
+	stationData.hasStationTrack = stationData.hasStationTrack or tile.stationTrack ~= nil
 	if tile.stationTrack and not tile.trackID then
 		-- No route can be set to a tile without a track, so the track is left out and another one is picked for the trains.
 		_Log.write(string.format("Track %s of station %s at %s has no track ID, trains will not be dispatched through it", tile.stationTrack, tile.stationName, tile:getLocation()), Severity.ERROR)

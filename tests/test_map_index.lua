@@ -6,7 +6,7 @@ local MapIndex = require("lua.core.MapIndex")
 -- but `D1` belongs to the station, and `ItA` has a shunting target, only on the line schematic, which comes second in the list.
 local schematics = {
 	Kot = {index = {
-		stations = {["Kotuń"] = {}}, boundaries = {}, exits = {},
+		stations = {["Kotuń"] = {tiles = {}, hasStationTrack = true}}, boundaries = {}, exits = {},
 		tracks = {Kot_It1 = {stationID = "Kotuń", shuntTarget = {}}, D1 = {}, ItA = {}},
 	}},
 	["Kot-Sdl"] = {index = {
@@ -50,7 +50,7 @@ T.test("the index is not recalculated until it is generated again, and then noth
 	-- The station Kotuń is moved to the line schematic, e.g. after a reload.
 	schematics.Kot.index.stations = {}
 	schematics.Kot.index.tracks = {}
-	schematics["Kot-Sdl"].index.stations = {["Kotuń"] = {}}
+	schematics["Kot-Sdl"].index.stations = {["Kotuń"] = {tiles = {}, hasStationTrack = true}}
 	assert(index:getSchematicForStation("Kotuń") == schematics.Kot and index:getStationForTrack("Kot_It1") == "Kotuń")
 	index:generate(inOrder())
 	assert(index:getSchematicForStation("Kotuń") == schematics["Kot-Sdl"] and index:getStationForTrack("Kot_It1") == nil)
@@ -59,6 +59,26 @@ T.test("the index is not recalculated until it is generated again, and then noth
 	schematics.New = {}
 	index:generate(inOrder())
 	assert(index:getSchematicForStation("Kotuń") == nil and index:getStationForTrack("D1") == nil)
+end)
+
+T.test("a name with a track of a station is a station, the others are halts, and the only station of a schematic takes it", function()
+	---Returns a schematic whose index has the given names, the ones given `true` with a track of a station.
+	---@param names table<string, boolean>
+	---@return Schematic
+	local function schematicWith(names)
+		local stations = {}
+		for name, hasStationTrack in pairs(names) do
+			stations[name] = {tracks = {}, platforms = {}, tiles = {}, hasStationTrack = hasStationTrack}
+		end
+		return {index = {stations = stations, tracks = {}, boundaries = {}, exits = {}}} --[[@as Schematic]]
+	end
+	local map = MapIndex()
+	local halt, two, withHalt = schematicWith({Mienia = false}), schematicWith({X = true, Y = true}), schematicWith({X = false, P = false})
+	map:generate({halt, two, withHalt})
+	assert(map:getStopKind("Mienia") == "halt" and map:getStopKind("X") == "station" and map:getStopKind("P") == "halt" and map:getStopKind("Q") == nil)
+	assert(map.schematicStations[halt] == nil, "a halt takes no schematic")
+	assert(map.schematicStations[two] == nil, "two stations on one schematic: neither takes it")
+	assert(map.schematicStations[withHalt] == "X", "a station with no track of it there, but a station on another schematic, with a halt")
 end)
 
 T.finish()

@@ -21,10 +21,14 @@ local function output(line, isError)
 	end
 end
 
----Writes a message to the MaSzyna's log file or to the console depending on the API availability.
+---Writes a message to the MaSzyna's log file or to the console depending on the API availability. The client writes only the errors,
+---e.g. the problems of the project found when it is indexed (see `MapIndex`), as the rest would flood the console each time.
 ---@param text string The message to be printed.
 ---@param severity LogSeverity The severity.
 function LogUtils.write(text, severity)
+	if not _API and severity ~= Severity.ERROR then
+		return
+	end
 	output("LuaDispatcher -> [" .. (severity or Severity.DEBUG) .. "] " .. text)
 end
 
