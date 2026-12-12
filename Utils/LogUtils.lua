@@ -23,7 +23,7 @@ end
 
 ---Writes a message to the MaSzyna's log file or to the console depending on the API availability.
 ---@param text string The message to be printed.
----@param severity LogSeverity? The severity.
+---@param severity LogSeverity The severity.
 function LogUtils.write(text, severity)
 	output("LuaDispatcher -> [" .. (severity or Severity.DEBUG) .. "] " .. text)
 end

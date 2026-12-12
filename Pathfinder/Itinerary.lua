@@ -1,4 +1,5 @@
 local Class = require("lua.core.class")
+local Severity = require("lua.core.Utils.LogSeverity")
 local Speed = require("lua.core.Enums.Speed")
 local SpeedUtils = require("lua.core.Utils.SpeedUtils")
 local BlockadeDirection = require("lua.core.Enums.BlockadeDirection")
@@ -138,7 +139,7 @@ function Itinerary:getProblems()
         local track = _Obj:getTrack(trackID)
         local tiles = self.trackTiles[trackID] or {}
         if not track then
-            _Log.write(string.format("WARNING: track `%s` not controlled!", trackID))
+            _Log.write(string.format("Track `%s` not controlled", trackID), Severity.WARNING)
         elseif track.reserved then
             local semaphore = track.semaphore
             local text = semaphore and Message("itinerary.reservedBy", {track = trackID, semaphore = semaphore.id}) or Message("itinerary.reserved", {track = trackID})
@@ -173,7 +174,7 @@ function Itinerary:getProblems()
 end
 
 ---Returns what keeps this itinerary from leading onto the line track behind it, or `nil` if nothing does: a closed track
----(see `Blockade:setClosed()`), unless a train is admitted onto it (see `LineTraffic:setAdmitted()`), as the route may be for that
+---(see `LineTraffic:setClosed()`), unless a train is admitted onto it (see `LineTraffic:setAdmitted()`), as the route may be for that
 ---train, or a blockade set the other way than the train goes onto it (see `MapIndex:getBlockadeEntry()`),
 ---shown on the tiles of that line track. A blockade set off (`BlockadeDirection.OFF`) lets the trains in either way. This holds for
 ---every route, also one asked for by hand; the dispatchers turn the blockade for their trains before (see `DispatcherTrain:letOntoLine()`).
@@ -186,7 +187,7 @@ function Itinerary:getLineProblem()
         local tiles = self.trackTiles[trackID] or {}
         -- Only the server lets the trains onto the line tracks.
         ---@diagnostic disable-next-line: undefined-field
-        if blockade and blockade.closed and #_Obj.lineTraffic:getAdmitted(blockade) == 0 then
+        if blockade and _Obj.lineTraffic:isClosed(blockade) and #_Obj.lineTraffic:getAdmitted(blockade) == 0 then
             return {text = Message("itinerary.blockadeClosed", {blockade = blockade.id}), tiles = tiles}
         elseif blockade and blockade.direction ~= direction and blockade.direction ~= BlockadeDirection.OFF then
             return {text = Message("itinerary.blockadeOtherWay", {blockade = blockade.id}), tiles = tiles}
@@ -200,7 +201,7 @@ end
 function Itinerary:getProblem()
     local problem = self:getProblems()[1]
     if problem then
-        _Log.write(string.format("Cannot dispatch itinerary from %s: %s", self.semaphore, problem.text))
+        _Log.write(string.format("Cannot dispatch itinerary from %s: %s", self.semaphore, problem.text), Severity.INFO)
     end
     return problem
 end
@@ -238,12 +239,12 @@ end
 
 ---Prints diagnostic information for this itinerary.
 function Itinerary:examine()
-    _Log.write("Itinerary information:")
-    _Log.write(" - Semaphore: " .. self.semaphore .. " (speed: " .. tostring(self.speed) .. ", W24: " .. tostring(self.w24) .. ", W26: " .. tostring(self.w26) .. ", next: " .. tostring(self.next) .. ")")
-    _Log.write(" - Tracks: " .. table.concat(Utils.tableGetSortedKeys(self.tracks), ", "))
-    _Log.write(" - Switches:")
+    _Log.write("Itinerary information:", Severity.DEBUG)
+    _Log.write(" - Semaphore: " .. self.semaphore .. " (speed: " .. tostring(self.speed) .. ", W24: " .. tostring(self.w24) .. ", W26: " .. tostring(self.w26) .. ", next: " .. tostring(self.next) .. ")", Severity.DEBUG)
+    _Log.write(" - Tracks: " .. table.concat(Utils.tableGetSortedKeys(self.tracks), ", "), Severity.DEBUG)
+    _Log.write(" - Switches:", Severity.DEBUG)
     for i, switch in ipairs(Utils.tableGetSortedKeys(self.switches)) do
-        _Log.write("   - " .. switch .. (self.switches[switch] and "+" or "-") .. " => " .. (self.switchesToTracks[switch] or "no track"))
+        _Log.write("   - " .. switch .. (self.switches[switch] and "+" or "-") .. " => " .. (self.switchesToTracks[switch] or "no track"), Severity.DEBUG)
     end
 end
 

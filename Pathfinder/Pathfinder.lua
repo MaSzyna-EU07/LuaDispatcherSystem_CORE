@@ -190,7 +190,7 @@ function Pathfinder:exploreTile(tile, dirFrom)
             -- A speed restriction stays in force until the next semaphore.
             local speed = math.min(entry.speed, tile:getSpeedForDirections(dirFrom, direction))
             if speed < entry.speed then
-                _Log.write(string.format("Tile %s reduces speed from %s to %s", tile:getLocation(), entry.speed, speed))
+                _Log.write(string.format("Tile %s reduces speed from %s to %s", tile:getLocation(), entry.speed, speed), Severity.DEBUG)
             end
             -- Calculate the cost of this step: a switch, also a double one, costs more than a plain track.
             local stepCost = nextTile:isSwitch() and 4 or 1
@@ -259,36 +259,36 @@ end
 function Pathfinder:canEnterTile(tile, prevTile)
     if tile:isEmpty() then
         -- We've reached a desert.
-        _Log.write(string.format("At %s: Empty tile!", tile:getLocation()))
+        _Log.write(string.format("At %s: Empty tile!", tile:getLocation()), Severity.DEBUG)
         return false
     end
     if not self.ignoreOccupied then
         if self.mode == PathMode.TRAIN and tile:isTrackClear() == false then
             -- The track is for sure occupied when in train mode.
-            _Log.write(string.format("At %s: Track occupied!", tile:getLocation()))
+            _Log.write(string.format("At %s: Track occupied!", tile:getLocation()), Severity.DEBUG)
             return false
         elseif self.mode == PathMode.SHUNT and tile:isTrackClear() and prevTile and prevTile ~= self.start and prevTile:isTrackClear() == false then
             -- We went past the occupied segment when shunting. Unfortunately current technology doesn't permit us to jump over a train...
             -- A shunting route may end on an occupied track (e.g. to couple to cars), but not go through it.
             -- The semaphore the route starts on is skipped, as its tile may belong to the track the vehicle is on.
-            _Log.write(string.format("At %s: Went past a train in shunting mode!", tile:getLocation()))
+            _Log.write(string.format("At %s: Went past a train in shunting mode!", tile:getLocation()), Severity.DEBUG)
             return false
         end
         -- A forced switch ("rozprucie") cannot be passed until it is unforced. Like the occupancy, this is temporary,
         -- so it is checked only when dispatching, and not when planning or indexing (which ignore the occupancy).
         if tile:isSwitchForced() then
-            _Log.write(string.format("At %s: Switch forced!", tile:getLocation()))
+            _Log.write(string.format("At %s: Switch forced!", tile:getLocation()), Severity.DEBUG)
             return false
         end
     end
     if not tile:isPathModeAllowed(self.mode) then
         -- The track is not allowing this dispatching mode (i.e. forbids shunting or trains)
-        _Log.write(string.format("At %s: Mode forbidden!", tile:getLocation()))
+        _Log.write(string.format("At %s: Mode forbidden!", tile:getLocation()), Severity.DEBUG)
         return false
     end
     if self.electrified and not tile.electrified then
         -- The track is not electrified while pathfinding for an electric train.
-        _Log.write(string.format("At %s: Not electrified!", tile:getLocation()))
+        _Log.write(string.format("At %s: Not electrified!", tile:getLocation()), Severity.DEBUG)
         return false
     end
     return true
@@ -414,7 +414,7 @@ function Pathfinder:getItineraries(path)
             if node.tile.switchID then
                 itinerary:addSwitch(node.tile.switchID .. suffix, state, node.tile.trackID, node.tile)
             else
-                _Log.write(string.format("WARNING: Tile at %s does not have a switch ID - switch skipped!", node.tile:getLocation()))
+                _Log.write(string.format("Tile at %s does not have a switch ID, the switch is skipped", node.tile:getLocation()), Severity.WARNING)
             end
         end
         -- Check if we are going through a W24 tile, which the semaphore shows if it can: the path extended past the target may lead

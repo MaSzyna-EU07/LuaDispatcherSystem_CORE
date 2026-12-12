@@ -56,7 +56,7 @@ function Tile:new(schematic, x, y)
 	---@type string?
 	self.stationPlatform = nil -- The platform number for this track on its station. Should be used only for target tiles.
 	---@type number?
-	self.trackLength = nil -- The usable length of this track in metres, between its semaphores or clearance points, if it is given (station tracks).
+	self.trackLength = nil -- The usable length of this track in meters, between its semaphores or clearance points, if it is given (station tracks).
 	self.maxSpeed = math.huge -- The maximum speed for this Tile. Is `math.huge` if no limit is specified.
 	self.maxSpeedPlus = math.huge -- Maximum speed for this Tile when the switch on this Tile is set to `true` ("+"), or when a double switch is set straight. Is `math.huge` if no limit is specified.
 	self.maxSpeedMinus = math.huge -- Maximum speed for this Tile when the switch on this Tile is set to `false` ("-"), or when a double switch is set to a curve. Is `math.huge` if no limit is specified.
@@ -85,7 +85,7 @@ function Tile:new(schematic, x, y)
 	---@type string?
 	self.sceneryEndSpawnTrack = nil -- The track of the scenery (a track node, not an isolated circuit) the trains coming in through this end of the scenery are put on, within the isolated circuit of its track, so that the server sees them.
 	---@type number?
-	self.sceneryEndSpawnOffset = nil -- How far along that track the trains are put, in metres. Is `nil` for the start of it.
+	self.sceneryEndSpawnOffset = nil -- How far along that track the trains are put, in meters. Is `nil` for the start of it.
 	self.sceneryEndSpawnReversed = false -- Whether the trains are put on that track the other way round, see the `reversed` of a trainset.
 	---@type string?
 	self.command = nil -- A command to be sent to the server when this tile is right clicked.

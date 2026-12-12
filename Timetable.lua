@@ -1,4 +1,5 @@
 local Class = require("lua.core.class")
+local Severity = require("lua.core.Utils.LogSeverity")
 local TimetableStopState = require("lua.core.Enums.TimetableStopState")
 local Utils = require("lua.core.utils")
 local TimeUtils = require("lua.core.Utils.TimeUtils")
@@ -223,11 +224,11 @@ end
 
 ---Prints the current state of this timetable to the log.
 function Timetable:examine()
-    _Log.write("========================================================================================================")
-    _Log.write("        > Timetable for train: " .. self.id)
-    _Log.write("                         | Arrival             | Departure           |       |       |       |       ")
-    _Log.write("     Station             | Plan  | Act   | +/- | Plan  | Act   | +/- | Track | Speed | Km    | Tracks")
-    _Log.write("-------------------------|-------|-------|-----|-------|-------|-----|-------|-------|-------|-------")
+    _Log.write("========================================================================================================", Severity.DEBUG)
+    _Log.write("        > Timetable for train: " .. self.id, Severity.DEBUG)
+    _Log.write("                         | Arrival             | Departure           |       |       |       |       ", Severity.DEBUG)
+    _Log.write("     Station             | Plan  | Act   | +/- | Plan  | Act   | +/- | Track | Speed | Km    | Tracks", Severity.DEBUG)
+    _Log.write("-------------------------|-------|-------|-----|-------|-------|-----|-------|-------|-------|-------", Severity.DEBUG)
     for i, station in ipairs(self.stations) do
         local strCurrent = self.currentStation == i and ">>>" or "   "
         local strStation = Utils.strPad(station.name, 20)
@@ -243,14 +244,14 @@ function Timetable:examine()
         local strSpeed = Utils.strPad(station.speed and tostring(station.speed) or "", 5)
         local strKm = Utils.strPad(station.km and tostring(station.km) or "", 7)
         local strTracks = Utils.strPad(station.tracks and tostring(station.tracks) or "", 5)
-        _Log.write(string.format("%s %s |%s|%s|%s|%s|%s|%s| %s | %s |%s| %s", strCurrent, strStation, strArr, strArrAct, strArrDelay, strDep, strDepAct, strDepDelay, strTrack, strSpeed, strKm, strTracks))
+        _Log.write(string.format("%s %s |%s|%s|%s|%s|%s|%s| %s | %s |%s| %s", strCurrent, strStation, strArr, strArrAct, strArrDelay, strDep, strDepAct, strDepDelay, strTrack, strSpeed, strKm, strTracks), Severity.DEBUG)
     end
-    _Log.write("========================================================================================================")
+    _Log.write("========================================================================================================", Severity.DEBUG)
 end
 
 ---Sends an information about this timetable to the log.
 ---@param text string The message to be written.
----@param severity LogSeverity? The message severity.
+---@param severity LogSeverity The message severity.
 function Timetable:say(text, severity)
     _Log.write(string.format("%s: %s", self.id, text), severity)
 end
