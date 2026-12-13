@@ -96,6 +96,7 @@
 	"plan.noTrackID": "{place} has no track ID",
 	"plan.noWayOut": "its way out of this schematic cannot be found",
 	"plan.noWayToSceneryEnd": "its way to the end of the scenery on {schematic} cannot be found (an exit on the way may have no track ID)",
+	"plan.pastSemaphore": "its front stands on {track}, past a semaphore, with none in front of it (e.g. the train sticks out of its track)",
 	"plan.runAroundNeeded": "it has to change direction here: its locomotive can be run around it (`ob {track}`)",
 	"removal.finished": "its timetable is finished",
 	"removal.leftScenery": "it has left the scenery through exit {exit}",
