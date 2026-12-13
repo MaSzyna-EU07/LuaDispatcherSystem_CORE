@@ -20,7 +20,11 @@ local Utils = require("lua.core.utils")
 ---one, each taking the cars from a track to another (see `ShuntingTask` and `ShuntingProgram` of the server); the start of a task, given as
 ---the start of a timetable, is the earliest one, and `"cars"` is `"t"` for freight cars (the default) or `"o"` for passenger ones. A task may take
 ---only `"count"` cars, the ones nearest to the locomotive coming to them, and `"couple": false` leaves the cars brought next to the ones standing
----on the target track without coupling them (they are coupled by default).
+---on the target track without coupling them (they are coupled by default). A task may be tied to a train instead of a start: `{"train": "TME1",
+---"at": "arrival", "minutes": 10, "to": ..., "trainLocomotive": "stays"}` takes the cars from the track of the train, the given minutes after it
+---has stopped at the station, and `{"train": "TMS1", "at": "departure", "minutes": 20, "from": ...}` brings the cars to its track and couples them
+---to it, from the given minutes before its planned departure, the train waiting for it (see `TimetableFile.isTrainTask()`). Several tasks after
+---the arrival of one train take its cars one after another, also the ones left on its track after its locomotive has gone.
 local TimetableFile = {}
 
 ---The fields of a station of a timetable which are numbers, in the order they are written.
@@ -33,6 +37,10 @@ TimetableFile.PARKING_DEFAULT = 30
 
 ---The kinds of the cars of a task of a shunting program: freight (`"t"`) or passenger (`"o"`), with whether they are passenger cars.
 TimetableFile.SHUNTING_CARS = {t = false, o = true}
+
+---What the locomotive of the train of a task after its arrival does: stays on the track of the train, the shunting locomotive taking all
+---the vehicles but it (`"stays"`, the default), or leaves the track, the task waiting until only the cars stand there (`"leaves"`).
+TimetableFile.SHUNTING_TRAIN_LOCOMOTIVE = {stays = true, leaves = true}
 
 ---Returns whether the given circulation is disabled: it stays in the file, but is as if it was not there.
 ---@param circulation table The circulation.
@@ -364,7 +372,7 @@ function TimetableFile.checkTimetable(number, data, stations)
 	return problems
 end
 
----@alias TimetableFileCheckOptions {stations: table<string, table<string, true>>?, checkTimetable: (fun(number: string, data: table): Message?)?, checkStart: (fun(start: table, problem: fun(message: Message)))?, getShuntingSchematic: (fun(trackID: string): any)?}
+---@alias TimetableFileCheckOptions {stations: table<string, table<string, true>>?, checkTimetable: (fun(number: string, data: table): Message?)?, checkStart: (fun(start: table, problem: fun(message: Message)))?, getShuntingSchematic: (fun(trackID: string): any)?, getStationForTrack: (fun(trackID: string): string?)?}
 
 ---Returns what is wrong with the given data of the file, as far as it can be told without the map: each timetable (see `TimetableFile.checkTimetable()`),
 ---and each circulation which is not disabled: a unique ID, timetables of the file which are in no other circulation, each starting at the station where the one before it ends,
@@ -450,51 +458,88 @@ function TimetableFile.check(data, options)
 			end
 		end
 	end
-	TimetableFile.checkShunting(Utils.asTable(data.shunting), options.getShuntingSchematic, problems)
+	TimetableFile.checkShunting(Utils.asTable(data.shunting), options.getShuntingSchematic, problems, timetables, options.getStationForTrack)
 	return problems
+end
+
+---Returns whether the given task of a shunting program is tied to a train (`"train"`): done after its arrival at the station of the program,
+---taking the cars from its track, or before its departure from there, bringing the cars to its track (see `TimetableFile`).
+---@param task table The task.
+---@return boolean
+function TimetableFile.isTrainTask(task)
+	return type(task) == "table" and task.train ~= nil
 end
 
 ---Returns the earliest starts of the given tasks of a shunting program, one after another: the first one on the day nearest to the given time
 ---(see `TimetableFile.getStartTimeForDay()`), or on day 0 without one; each next one on the day given by its start, counted from the day of
----the first one, or on the first day it can at or after the start of the task before it. Returns `nil` if a task has no valid start.
+---the first one, or on the first day it can at or after the start of the task before it. A task tied to a train (see `TimetableFile.isTrainTask()`)
+---has `false`: it starts by its train, and the next ones follow the last task with a time. Returns `nil` if a task has no valid start.
 ---@param tasks table[] The tasks.
 ---@param now Time? The current time.
----@return Time[]?
+---@return (Time|false)[]?
 function TimetableFile.findShuntingTimes(tasks, now)
 	local times = {}
-	local firstDay = nil
+	local firstDay, previous = nil, nil
 	local day = Time.DAY
 	for i, task in ipairs(tasks) do
-		local timeOfDay, days = TimetableFile.parseStart(type(task) == "table" and task.start)
-		if not timeOfDay then
-			return nil
-		end
-		if i == 1 then
-			local start = TimetableFile.getStartTimeForDay(timeOfDay, now)
-			firstDay = math.floor(start:getInt() / day) - (days or 0)
-			times[i] = Time({s = (firstDay + (days or 0)) * day + timeOfDay:getInt()})
-		elseif days then
-			times[i] = Time({s = (firstDay + days) * day + timeOfDay:getInt()})
+		if TimetableFile.isTrainTask(task) then
+			times[i] = false
 		else
-			local previous = times[i - 1]:getInt()
-			local candidate = math.floor(previous / day) * day + timeOfDay:getInt()
-			if candidate < previous then
-				candidate = candidate + day
+			local timeOfDay, days = TimetableFile.parseStart(type(task) == "table" and task.start)
+			if not timeOfDay then
+				return nil
 			end
-			times[i] = Time({s = candidate})
+			local time
+			if not firstDay then
+				local start = TimetableFile.getStartTimeForDay(timeOfDay, now)
+				firstDay = math.floor(start:getInt() / day) - (days or 0)
+				time = Time({s = (firstDay + (days or 0)) * day + timeOfDay:getInt()})
+			elseif days then
+				time = Time({s = (firstDay + days) * day + timeOfDay:getInt()})
+			else
+				local candidate = math.floor(previous / day) * day + timeOfDay:getInt()
+				if candidate < previous then
+					candidate = candidate + day
+				end
+				time = Time({s = candidate})
+			end
+			times[i], previous = time, time:getInt()
 		end
 	end
 	return times
 end
 
+---Returns the index of the station of the given timetable with the given name where its train stops after its arrival (`"arrival"`), or which
+---it leaves after a stop or from its start (`"departure"`), or `nil` if there is none.
+---@param data table The timetable data.
+---@param station string The name of the station.
+---@param at "arrival"|"departure" Which.
+---@return integer?
+function TimetableFile.findTrainStop(data, station, at)
+	local stations = Utils.asTable(type(data) == "table" and data.stations)
+	for i, entry in ipairs(stations) do
+		if type(entry) == "table" and entry.name == station then
+			local stops = i == 1 or i == #stations or (type(entry.stopTime) == "number" and entry.stopTime > 0)
+			if stops and ((at == "arrival" and i > 1) or (at == "departure" and i < #stations)) then
+				return i
+			end
+		end
+	end
+	return nil
+end
+
 ---Adds to the given list what is wrong with the given shunting programs (see `TimetableFile`): a unique ID, the locomotive and its home track,
----and at least one task, each with a valid start, the track of the cars and the target track, different from each other and from the home
----track, and the kind of the cars, the number of them and whether they are coupled on the target track, if given. With `getShuntingSchematic` given, the three tracks of each task have shunting targets
----on one schematic.
+---and at least one task, each with a valid start, or tied to a train (see `TimetableFile.checkTrainTask()`); the track of the cars and the target
+---track, different from each other and from the home track, without the track of the train, which is the track of the cars after its arrival
+---and the target track before its departure; and the kind of the cars, the number of them and whether they are coupled on the target track,
+---if given. With `getShuntingSchematic` given, the tracks of each task have shunting targets on one schematic, and with `getStationForTrack`,
+---a program with a task tied to a train has a station (see `TimetableFile.getShuntingStation()`), where the train stops.
 ---@param programs table[] The programs.
 ---@param getShuntingSchematic (fun(trackID: string): any)? Returns the schematic where the given track has a shunting target, if any.
 ---@param problems Message[] The list.
-function TimetableFile.checkShunting(programs, getShuntingSchematic, problems)
+---@param timetables table<string, table>? The timetables of the file, by their numbers, if known.
+---@param getStationForTrack (fun(trackID: string): string?)? Returns the name of the station of the given track, if any.
+function TimetableFile.checkShunting(programs, getShuntingSchematic, problems, timetables, getStationForTrack)
 	local ids = {}
 	for i, program in ipairs(programs) do
 		program = Utils.asTable(program)
@@ -518,12 +563,26 @@ function TimetableFile.checkShunting(programs, getShuntingSchematic, problems)
 		if #tasks == 0 then
 			problem(Message("shunting.program.noTasks"))
 		end
+		-- The station, only for the tasks tied to the trains.
+		local station = nil
+		for j, task in ipairs(tasks) do
+			if getStationForTrack and TimetableFile.isTrainTask(task) then
+				station = TimetableFile.getShuntingStation(program, getStationForTrack)
+				if not station then
+					problem(Message("shunting.program.noStation"))
+				end
+				break
+			end
+		end
 		for j, task in ipairs(tasks) do
 			task = Utils.asTable(task)
 			local function taskProblem(message)
 				problem(Message("shunting.program.taskProblem", {task = j, problem = message}))
 			end
-			if not TimetableFile.parseStart(task.start) then
+			local train = TimetableFile.isTrainTask(task)
+			if train then
+				TimetableFile.checkTrainTask(task, station, timetables, taskProblem)
+			elseif not TimetableFile.parseStart(task.start) then
 				taskProblem(Message("shunting.program.badStart"))
 			end
 			if task.cars ~= nil and TimetableFile.SHUNTING_CARS[task.cars] == nil then
@@ -535,26 +594,102 @@ function TimetableFile.checkShunting(programs, getShuntingSchematic, problems)
 			if task.couple ~= nil and type(task.couple) ~= "boolean" then
 				taskProblem(Message("shunting.program.badCouple"))
 			end
-			local from, to = task.from, task.to
-			if type(from) ~= "string" or from == "" or type(to) ~= "string" or to == "" then
+			-- The tracks given: both, or the one which is not the track of the train.
+			local tracks, given = {}, true
+			for k, field in ipairs({"from", "to"}) do
+				local trackID = task[field]
+				local ofTrain = train and ((field == "from") == (task.at == "arrival"))
+				if not ofTrain then
+					if type(trackID) ~= "string" or trackID == "" then
+						given = false
+					else
+						table.insert(tracks, trackID)
+					end
+				end
+			end
+			if train and task.at ~= "arrival" and task.at ~= "departure" then
+				-- Which track is the track of the train is not known.
+				given = true
+			elseif not given then
 				taskProblem(Message("shunting.program.noTracks"))
-			elseif from == to or from == home or to == home then
+			elseif tracks[1] == tracks[2] or tracks[1] == home or tracks[2] == home then
 				taskProblem(Message("shunting.sameTrack"))
 			elseif home and getShuntingSchematic then
+				local all = {home, tracks[1], tracks[2]}
 				local schematic = nil
-				for k, trackID in ipairs({home, from, to}) do
+				for k, trackID in ipairs(all) do
 					local shunting = getShuntingSchematic(trackID)
 					if not shunting then
 						taskProblem(Message("shunting.noShuntTarget", {track = trackID}))
 						break
 					elseif schematic and shunting ~= schematic then
-						taskProblem(Message("shunting.otherSchematic", {tracks = table.concat({home, from, to}, ", ")}))
+						taskProblem(Message("shunting.otherSchematic", {tracks = table.concat(all, ", ")}))
 						break
 					end
 					schematic = shunting
 				end
 			end
 		end
+	end
+end
+
+---Returns the name of the station of the given shunting program, where the trains of its tasks stop: the station of its home track, or, if that
+---belongs to none, e.g. a siding, of the first track of its tasks which belongs to one, or `nil` if there is none.
+---@param program table The program.
+---@param getStationForTrack fun(trackID: string): string? Returns the name of the station of the given track, if any.
+---@return string?
+function TimetableFile.getShuntingStation(program, getStationForTrack)
+	local tracks = {program.home}
+	for i, task in ipairs(Utils.asTable(program.tasks)) do
+		if type(task) == "table" then
+			table.insert(tracks, task.from)
+			table.insert(tracks, task.to)
+		end
+	end
+	for i, trackID in ipairs(tracks) do
+		local station = type(trackID) == "string" and trackID ~= "" and getStationForTrack(trackID)
+		if station then
+			return station
+		end
+	end
+	return nil
+end
+
+---Tells the given function what is wrong with the given task tied to a train (see `TimetableFile.checkShunting()`): no start besides the train;
+---the train among the timetables, if known, stopping at the station of the program, if known (see `TimetableFile.getShuntingStation()`);
+---after its arrival or before its departure; the minutes; what its locomotive does, only after its arrival; and the track of the train left out.
+---@param task table The task.
+---@param station string? The station of the program.
+---@param timetables table<string, table>? The timetables of the file, by their numbers.
+---@param problem fun(message: Message) Takes a problem.
+function TimetableFile.checkTrainTask(task, station, timetables, problem)
+	local train = task.train
+	if task.start ~= nil then
+		problem(Message("shunting.program.startAndTrain"))
+	end
+	if task.at ~= "arrival" and task.at ~= "departure" then
+		problem(Message("shunting.program.badAt"))
+	end
+	if task.minutes ~= nil and (type(task.minutes) ~= "number" or task.minutes < 0) then
+		problem(Message("shunting.program.badMinutes"))
+	end
+	if task.trainLocomotive ~= nil and (task.at ~= "arrival" or not TimetableFile.SHUNTING_TRAIN_LOCOMOTIVE[task.trainLocomotive]) then
+		problem(Message("shunting.program.badTrainLocomotive"))
+	end
+	if (task.at == "arrival" and task.from ~= nil) or (task.at == "departure" and task.to ~= nil) then
+		problem(Message("shunting.program.trainTrackGiven"))
+	end
+	if type(train) ~= "string" or train == "" then
+		problem(Message("shunting.program.noTrain"))
+		return
+	end
+	local data = timetables and timetables[train]
+	if timetables and not data then
+		problem(Message("shunting.program.unknownTrain", {train = train}))
+		return
+	end
+	if data and station and (task.at == "arrival" or task.at == "departure") and not TimetableFile.findTrainStop(data, station, task.at) then
+		problem(Message("shunting.program.trainNotStopping", {train = train, station = station}))
 	end
 end
 
@@ -644,7 +779,7 @@ local STATION_KEYS = {"name", "track", "km", "speed", "tracks", "travelTime", "s
 local CIRCULATION_KEYS = {"id", "disabled", "carrier", "parking", "start", "timetables"}
 local START_KEYS = {"track", "sceneryEnd", "trainset"}
 local SHUNTING_KEYS = {"id", "locomotive", "home", "tasks"}
-local SHUNTING_TASK_KEYS = {"start", "from", "to", "cars", "count", "couple"}
+local SHUNTING_TASK_KEYS = {"start", "train", "at", "minutes", "trainLocomotive", "from", "to", "cars", "count", "couple"}
 
 ---Returns the given value as JSON, the keys of an object in the given order and then the other ones in alphabetical order, so that the file
 ---written changes only where its data has changed.

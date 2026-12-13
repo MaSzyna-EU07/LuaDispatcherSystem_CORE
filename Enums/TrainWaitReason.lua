@@ -42,5 +42,7 @@ local TrainWaitReason = {
 	CAB_PROBLEM = 17,
 	-- The train is parked on the track named, or goes there or back, during a long layover, and comes back at the time given.
 	PARKED = 18,
+	-- The train waits until the shunting locomotive named has brought the cars of a shunting program to it (see `ShuntingProgram`).
+	SHUNTING = 19,
 }
 return TrainWaitReason

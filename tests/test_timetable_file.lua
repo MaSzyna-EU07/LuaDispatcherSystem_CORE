@@ -215,6 +215,48 @@ T.test("a task of a shunting program may take a number of the cars and say wheth
 	assert(text:find('"to": "B",\n\t\t\t\t\t"count": 2,\n\t\t\t\t\t"couple": false\n', 1, true), text)
 end)
 
+T.test("a task of a shunting program tied to a train is checked: the train stopping at the station, and the track of the train left out", function()
+	-- R1 from A through Mid (a stop) to B, R2 back.
+	local timetables = {R1 = timetable("A", "B", "10:00"), R2 = timetable("B", "A", "11:00")}
+	local stations = {H = "Mid", X = "Mid", Y = "Mid"}
+	local options = {getStationForTrack = function(trackID) return stations[trackID] end}
+	local function check(task)
+		local data = {timetables = timetables, shunting = {{id = "P1", locomotive = "L", home = "H", tasks = {task}}}}
+		return texts(TimetableFile.check(data, options))
+	end
+	assert(check({train = "R1", at = "arrival", minutes = 10, to = "X", trainLocomotive = "leaves"}) == "")
+	assert(check({train = "R1", at = "departure", minutes = 20, from = "X"}) == "")
+	local function only(task, english)
+		local text = check(task)
+		assert(text == "Shunting program P1: task 1: " .. english, text)
+	end
+	only({train = "R9", at = "arrival", to = "X"}, "there is no timetable R9")
+	only({train = "R1", at = "arrival", from = "Y", to = "X"}, "the track of the train is taken from the train, and is not given")
+	only({train = "R1", at = "departure", from = "X", trainLocomotive = "stays"}, "the locomotive of the train may only stay or leave, and only after its arrival")
+	only({train = "R1", at = "later", to = "X"}, "a train needs its arrival or its departure")
+	only({train = "R1", at = "arrival", to = "X", minutes = -1}, "the minutes must be a number not less than 0")
+	only({train = "R1", at = "arrival", to = "X", start = "10:00"}, "both a start time and a train are given")
+	only({train = "R1", at = "arrival"}, "no track of the cars or target track given")
+	-- The home track at the first station of R1, which it does not arrive at, but leaves.
+	stations.H = "A"
+	only({train = "R1", at = "arrival", to = "X"}, "train R1 does not stop at station A")
+	assert(check({train = "R1", at = "departure", from = "X"}) == "")
+	assert(TimetableFile.findTrainStop(timetables.R1, "Mid", "arrival") == 2 and TimetableFile.findTrainStop(timetables.R1, "B", "departure") == nil)
+	-- A home track of no station, e.g. a siding: the station of the tracks of the tasks.
+	stations.H = nil
+	assert(check({train = "R1", at = "arrival", to = "X"}) == "")
+	stations.X = nil
+	local text = check({train = "R1", at = "arrival", to = "X"})
+	assert(text == "Shunting program P1: neither the home track nor the tracks of the tasks belong to a station, so where the trains of the tasks stop is not known", text)
+end)
+
+T.test("a task tied to a train has no time, and the next tasks follow the last one with a time", function()
+	local Time = require("lua.core.Time")
+	local times = assert(TimetableFile.findShuntingTimes({{train = "R1"}, {start = "10:00"}, {train = "R2"}, {start = "09:00"}}, Time.hm(8, 0)))
+	assert(times[1] == false and times[3] == false)
+	assert(times[2]:getInt() == Time.hm(10, 0):getInt() and times[4]:getInt() == Time.dhms(1, 9, 0, 0):getInt(), tostring(times[4]))
+end)
+
 T.test("the tasks of a shunting program start at the earliest on their times, each on the first day it can at or after the one before it", function()
 	local Time = require("lua.core.Time")
 	local times = assert(TimetableFile.findShuntingTimes({{start = "23:30"}, {start = "00:15"}, {start = "08:00+1"}, {start = "07:00"}}, Time.dhms(0, 23, 0, 0)))
