@@ -153,4 +153,75 @@ T.test("a block of commands gives the timetables, each in a circulation with the
 	assert(data.circulations[1].start.trainset:find("EN57") and #data.trainsets == 1 and data.trainsets[1]:find("SM42"))
 end)
 
+T.test("a disabled circulation is not checked, and is written with its ID", function()
+	local data = {timetables = {R1 = timetable("A", "B", "10:00")}, circulations = {
+		{id = "C1", disabled = true, start = {}, timetables = {"R1", "X"}},
+		{id = "C2", start = {track = "T1"}, timetables = {"R1"}},
+	}}
+	assert(texts(TimetableFile.check(data)) == "", texts(TimetableFile.check(data)))
+	assert(TimetableFile.isDisabled(data.circulations[1]) and not TimetableFile.isDisabled(data.circulations[2]))
+	local enabled = TimetableFile.getEnabledCirculations(data)
+	assert(#enabled == 1 and enabled[1].id == "C2")
+	data.circulations[1].disabled = nil
+	assert(texts(TimetableFile.check(data)) ~= "", "checked once enabled")
+	data.circulations[1].disabled = true
+	local text = TimetableFile.encode(data)
+	assert(text:find('"id": "C1",\n\t\t\t"disabled": true,\n\t\t\t"start"', 1, true), text)
+end)
+
+T.test("the shunting programs are checked: the ID, the locomotive, the home track and the tasks, and on the map their tracks", function()
+	local function program(tasks, fields)
+		local data = {id = "P1", locomotive = "SM42-550", home = "H", tasks = tasks}
+		for key, value in pairs(fields or {}) do
+			data[key] = value
+		end
+		return data
+	end
+	local good = {start = "09:45", from = "A", to = "B", cars = "t"}
+	assert(texts(TimetableFile.check({shunting = {program({good})}})) == "", "a good program")
+	local problems = texts(TimetableFile.check({shunting = {
+		program({good}, {locomotive = ""}),
+		program({}, {id = "P2", home = 5}),
+		program({{start = "9.45", from = "A", to = "B", cars = "x"}, {start = "10:00", from = "A"}, {start = "10:00", from = "H", to = "B"}}, {id = "P3"}),
+	}}))
+	local expected = table.concat({
+		"Shunting program P1: no name of the locomotive in the scenery given",
+		"Shunting program P2: no home track of the locomotive given",
+		"Shunting program P2: no tasks",
+		"Shunting program P3: task 1: bad start time",
+		"Shunting program P3: task 1: the kind of the cars must be `t` (freight) or `o` (passenger)",
+		"Shunting program P3: task 2: no track of the cars or target track given",
+		"Shunting program P3: task 3: the track of the locomotive, the track of the cars and the target track must differ",
+	}, "\n")
+	assert(problems == expected, problems)
+	assert(texts(TimetableFile.check({shunting = {program({good}), program({good})}})) == "Shunting program P1: another program has the same ID")
+	-- On the map: B has no shunting target, C is on another schematic.
+	local schematics = {H = "S1", A = "S1", C = "S2"}
+	local options = {getShuntingSchematic = function(trackID) return schematics[trackID] end}
+	problems = texts(TimetableFile.check({shunting = {program({good, {start = "10:00", from = "A", to = "C"}})}}, options))
+	assert(problems == "Shunting program P1: task 1: track B has no shunting target\nShunting program P1: task 2: tracks H, A, C have no shunting targets on one schematic", problems)
+end)
+
+T.test("the tasks of a shunting program start at the earliest on their times, each on the first day it can at or after the one before it", function()
+	local Time = require("lua.core.Time")
+	local times = assert(TimetableFile.findShuntingTimes({{start = "23:30"}, {start = "00:15"}, {start = "08:00+1"}, {start = "07:00"}}, Time.dhms(0, 23, 0, 0)))
+	assert(times[1]:getInt() == Time.dhms(0, 23, 30, 0):getInt(), tostring(times[1]))
+	assert(times[2]:getInt() == Time.dhms(1, 0, 15, 0):getInt(), "the next day: " .. tostring(times[2]))
+	assert(times[3]:getInt() == Time.dhms(1, 8, 0, 0):getInt(), "the day given: " .. tostring(times[3]))
+	assert(times[4]:getInt() == Time.dhms(2, 7, 0, 0):getInt(), "after the one before it: " .. tostring(times[4]))
+	-- A session starting later: the first task is on the day nearest to it, so late.
+	times = assert(TimetableFile.findShuntingTimes({{start = "09:45"}}, Time.dhms(0, 10, 30, 0)))
+	assert(times[1]:getInt() == Time.dhms(0, 9, 45, 0):getInt())
+	assert(TimetableFile.findShuntingTimes({{start = "x"}}, nil) == nil)
+end)
+
+T.test("the shunting programs are written with their keys and their tasks in a fixed order", function()
+	local data = {version = 1, timetables = {}, circulations = {}, shunting = {{tasks = {{to = "B", cars = "o", from = "A", start = "09:45"}}, home = "H", locomotive = "SM42-550", id = "P1"}}}
+	local text = TimetableFile.encode(data)
+	assert(text == TimetableFile.encode(json.decode(text)), "the same each time")
+	assert(text:find('{\n\t\t\t"id": "P1",\n\t\t\t"locomotive": "SM42-550",\n\t\t\t"home": "H",\n\t\t\t"tasks": [', 1, true), text)
+	assert(text:find('{\n\t\t\t\t\t"start": "09:45",\n\t\t\t\t\t"from": "A",\n\t\t\t\t\t"to": "B",\n\t\t\t\t\t"cars": "o"\n', 1, true), text)
+	assert(not TimetableFile.encode({timetables = {}, circulations = {}}):find("shunting"), "no shunting without programs")
+end)
+
 T.finish()

@@ -11,7 +11,14 @@ local Utils = require("lua.core.utils")
 ---of its circulation. Without the days, a timetable starts on the first day it can after the arrival of the timetable before it.
 ---A circulation: `{"id": "EN57-1", "start": {"track": ...} or {"sceneryEnd": "<schematic> <exit>"}, with "trainset" maybe, "timetables": [<number>, ...]}`,
 ---and optionally `"parking"`: from how many minutes of a layover its train is parked (see `TimetableFile.PARKING_DEFAULT`), 0 for never,
----and `"carrier"`: the carrier of its train, e.g. "KM", whose parking tracks it may use besides the ones of nobody.
+---and `"carrier"`: the carrier of its train, e.g. "KM", whose parking tracks it may use besides the ones of nobody. A circulation with
+---`"disabled": true` stays in the file, but is as if it was not there: it is not checked, its train is not put on the tracks and gets no timetables
+---(see `TimetableFile.isDisabled()`).
+---The file may also have `"shunting"`: the shunting programs, each of one shunting locomotive found by its vehicle name in the scenery (the case
+---of its letters does not matter, as the simulator gives it in lower case), which stands on its home track and goes back there after each task: `{"id": "Rem-SM42", "locomotive": "SM42-550", "home": "Rem_It16",
+---"tasks": [{"start": "09:45", "from": "Rem_It12", "to": "Rem_It102", "cars": "t"}, ...]}`. The tasks are done one after another, from the first
+---one, each taking the cars from a track to another (see `ShuntingTask` and `ShuntingProgram` of the server); the start of a task, given as
+---the start of a timetable, is the earliest one, and `"cars"` is `"t"` for freight cars (the default) or `"o"` for passenger ones.
 local TimetableFile = {}
 
 ---The fields of a station of a timetable which are numbers, in the order they are written.
@@ -21,6 +28,29 @@ TimetableFile.NUMBER_FIELDS = {"km", "speed", "tracks", "travelTime", "stopTime"
 
 ---From how many minutes of a layover the train of a circulation is parked, if the circulation does not say (see `Parking` of the server).
 TimetableFile.PARKING_DEFAULT = 30
+
+---The kinds of the cars of a task of a shunting program: freight (`"t"`) or passenger (`"o"`), with whether they are passenger cars.
+TimetableFile.SHUNTING_CARS = {t = false, o = true}
+
+---Returns whether the given circulation is disabled: it stays in the file, but is as if it was not there.
+---@param circulation table The circulation.
+---@return boolean
+function TimetableFile.isDisabled(circulation)
+	return type(circulation) == "table" and circulation.disabled == true
+end
+
+---Returns the circulations of the given data of the file which are not disabled (see `TimetableFile.isDisabled()`), in their order.
+---@param data table The data of the file.
+---@return table[]
+function TimetableFile.getEnabledCirculations(data)
+	local circulations = {}
+	for i, circulation in ipairs(Utils.asTable(data.circulations)) do
+		if not TimetableFile.isDisabled(circulation) then
+			table.insert(circulations, circulation)
+		end
+	end
+	return circulations
+end
 
 ---Reads the start of a timetable: the time of day, and the number of days after the first timetable of its circulation, if given.
 ---Returns `nil` if it is not valid.
@@ -332,13 +362,14 @@ function TimetableFile.checkTimetable(number, data, stations)
 	return problems
 end
 
----@alias TimetableFileCheckOptions {stations: table<string, table<string, true>>?, checkTimetable: (fun(number: string, data: table): Message?)?, checkStart: (fun(start: table, problem: fun(message: Message)))?}
+---@alias TimetableFileCheckOptions {stations: table<string, table<string, true>>?, checkTimetable: (fun(number: string, data: table): Message?)?, checkStart: (fun(start: table, problem: fun(message: Message)))?, getShuntingSchematic: (fun(trackID: string): any)?}
 
 ---Returns what is wrong with the given data of the file, as far as it can be told without the map: each timetable (see `TimetableFile.checkTimetable()`),
----and each circulation: a unique ID, timetables of the file which are in no other circulation, each starting at the station where the one before it ends,
+---and each circulation which is not disabled: a unique ID, timetables of the file which are in no other circulation, each starting at the station where the one before it ends,
 ---and a start: a track or an end of the scenery, the latter with a trainset, which has
----the shape of a trainset. The server checks more on the map, through the options: `checkTimetable` for a timetable with its stations,
----and `checkStart` for the start of each circulation.
+---the shape of a trainset, and the shunting programs (see `TimetableFile.checkShunting()`). The server checks more on the map, through the options:
+---`checkTimetable` for a timetable with its stations, `checkStart` for the start of each circulation, and `getShuntingSchematic` for the tracks
+---of the shunting.
 ---@param data table The data of the file.
 ---@param options TimetableFileCheckOptions? The stations of the project with their tracks, if known, and the checks of the map.
 ---@return Message[]
@@ -363,7 +394,7 @@ function TimetableFile.check(data, options)
 		end
 	end
 	local ids, used = {}, {}
-	for i, circulation in ipairs(Utils.asTable(data.circulations)) do
+	for i, circulation in ipairs(TimetableFile.getEnabledCirculations(data)) do
 		local id = tostring(circulation.id)
 		local function problem(message)
 			table.insert(problems, Message("circulations.problem", {circulation = id, problem = message}))
@@ -417,7 +448,106 @@ function TimetableFile.check(data, options)
 			end
 		end
 	end
+	TimetableFile.checkShunting(Utils.asTable(data.shunting), options.getShuntingSchematic, problems)
 	return problems
+end
+
+---Returns the earliest starts of the given tasks of a shunting program, one after another: the first one on the day nearest to the given time
+---(see `TimetableFile.getStartTimeForDay()`), or on day 0 without one; each next one on the day given by its start, counted from the day of
+---the first one, or on the first day it can at or after the start of the task before it. Returns `nil` if a task has no valid start.
+---@param tasks table[] The tasks.
+---@param now Time? The current time.
+---@return Time[]?
+function TimetableFile.findShuntingTimes(tasks, now)
+	local times = {}
+	local firstDay = nil
+	local day = Time.DAY
+	for i, task in ipairs(tasks) do
+		local timeOfDay, days = TimetableFile.parseStart(type(task) == "table" and task.start)
+		if not timeOfDay then
+			return nil
+		end
+		if i == 1 then
+			local start = TimetableFile.getStartTimeForDay(timeOfDay, now)
+			firstDay = math.floor(start:getInt() / day) - (days or 0)
+			times[i] = Time({s = (firstDay + (days or 0)) * day + timeOfDay:getInt()})
+		elseif days then
+			times[i] = Time({s = (firstDay + days) * day + timeOfDay:getInt()})
+		else
+			local previous = times[i - 1]:getInt()
+			local candidate = math.floor(previous / day) * day + timeOfDay:getInt()
+			if candidate < previous then
+				candidate = candidate + day
+			end
+			times[i] = Time({s = candidate})
+		end
+	end
+	return times
+end
+
+---Adds to the given list what is wrong with the given shunting programs (see `TimetableFile`): a unique ID, the locomotive and its home track,
+---and at least one task, each with a valid start, the track of the cars and the target track, different from each other and from the home
+---track, and the kind of the cars, if given. With `getShuntingSchematic` given, the three tracks of each task have shunting targets
+---on one schematic.
+---@param programs table[] The programs.
+---@param getShuntingSchematic (fun(trackID: string): any)? Returns the schematic where the given track has a shunting target, if any.
+---@param problems Message[] The list.
+function TimetableFile.checkShunting(programs, getShuntingSchematic, problems)
+	local ids = {}
+	for i, program in ipairs(programs) do
+		program = Utils.asTable(program)
+		local id = tostring(program.id)
+		local function problem(message)
+			table.insert(problems, Message("shunting.program.problem", {program = id, problem = message}))
+		end
+		if ids[id] then
+			problem(Message("shunting.program.idTwice"))
+		end
+		ids[id] = true
+		if type(program.locomotive) ~= "string" or program.locomotive == "" then
+			problem(Message("shunting.program.noLocomotive"))
+		end
+		local home = program.home
+		if type(home) ~= "string" or home == "" then
+			problem(Message("shunting.program.noHome"))
+			home = nil
+		end
+		local tasks = Utils.asTable(program.tasks)
+		if #tasks == 0 then
+			problem(Message("shunting.program.noTasks"))
+		end
+		for j, task in ipairs(tasks) do
+			task = Utils.asTable(task)
+			local function taskProblem(message)
+				problem(Message("shunting.program.taskProblem", {task = j, problem = message}))
+			end
+			if not TimetableFile.parseStart(task.start) then
+				taskProblem(Message("shunting.program.badStart"))
+			end
+			if task.cars ~= nil and TimetableFile.SHUNTING_CARS[task.cars] == nil then
+				taskProblem(Message("shunting.program.badCars"))
+			end
+			local from, to = task.from, task.to
+			if type(from) ~= "string" or from == "" or type(to) ~= "string" or to == "" then
+				taskProblem(Message("shunting.program.noTracks"))
+			elseif from == to or from == home or to == home then
+				taskProblem(Message("shunting.sameTrack"))
+			elseif home and getShuntingSchematic then
+				local schematic = nil
+				for k, trackID in ipairs({home, from, to}) do
+					local shunting = getShuntingSchematic(trackID)
+					if not shunting then
+						taskProblem(Message("shunting.noShuntTarget", {track = trackID}))
+						break
+					elseif schematic and shunting ~= schematic then
+						taskProblem(Message("shunting.otherSchematic", {tracks = table.concat({home, from, to}, ", ")}))
+						break
+					end
+					schematic = shunting
+				end
+			end
+		end
+	end
 end
 
 ---Returns the commands of the given text, as the client reads them: each line a command, a trainset on several lines joined into one `st`
@@ -503,8 +633,10 @@ end
 ---in alphabetical order.
 local TIMETABLE_KEYS = {"start", "category", "name", "line", "return", "stations"}
 local STATION_KEYS = {"name", "track", "km", "speed", "tracks", "travelTime", "stopTime", "runAround"}
-local CIRCULATION_KEYS = {"id", "carrier", "parking", "start", "timetables"}
+local CIRCULATION_KEYS = {"id", "disabled", "carrier", "parking", "start", "timetables"}
 local START_KEYS = {"track", "sceneryEnd", "trainset"}
+local SHUNTING_KEYS = {"id", "locomotive", "home", "tasks"}
+local SHUNTING_TASK_KEYS = {"start", "from", "to", "cars"}
 
 ---Returns the given value as JSON, the keys of an object in the given order and then the other ones in alphabetical order, so that the file
 ---written changes only where its data has changed.
@@ -554,7 +686,8 @@ local function encodeValue(value, order, indent, nested)
 end
 
 ---Returns the text of the file of the given data: JSON with the timetables in the order of their numbers, the keys of each one in a fixed order
----(see `TIMETABLE_KEYS`), and the circulations in their order, so that the file changes only where its data has changed.
+---(see `TIMETABLE_KEYS`), the circulations in their order, and the shunting programs with their tasks in their order, so that the file changes
+---only where its data has changed.
 ---@param data table The data of the file.
 ---@return string
 function TimetableFile.encode(data)
@@ -578,8 +711,16 @@ function TimetableFile.encode(data)
 	if type(data.trainsets) == "table" and #data.trainsets > 0 then
 		add("trainsets", encodeValue(data.trainsets, nil, "\t", nil))
 	end
+	if type(data.shunting) == "table" and #data.shunting > 0 then
+		local programs = {}
+		for i, program in ipairs(data.shunting) do
+			-- The tasks are an array under the program: their keys are the order of the items of the arrays below it.
+			table.insert(programs, "\t\t" .. encodeValue(program, SHUNTING_KEYS, "\t\t", {["[]"] = SHUNTING_TASK_KEYS}))
+		end
+		add("shunting", "[\n" .. table.concat(programs, ",\n") .. "\n\t]")
+	end
 	for key, value in pairs(data) do
-		if key ~= "version" and key ~= "timetables" and key ~= "circulations" and key ~= "trainsets" then
+		if key ~= "version" and key ~= "timetables" and key ~= "circulations" and key ~= "trainsets" and key ~= "shunting" then
 			add(tostring(key), encodeValue(value, nil, "\t", nil))
 		end
 	end
