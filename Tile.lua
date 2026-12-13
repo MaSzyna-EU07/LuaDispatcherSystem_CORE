@@ -335,6 +335,16 @@ function Tile:isTrackReserved()
 	return track and track.reserved
 end
 
+---Returns the hold of this tile's track by the dispatcher (see `TrackHold`), if it is held, as the server keeps it (see `Objects:getTrackHold()`)
+---or the client has been told.
+---@return TrackHold?
+function Tile:getTrackHold()
+	if not self.trackID or not _Obj.getTrackHold then
+		return nil
+	end
+	return _Obj:getTrackHold(self.trackID)
+end
+
 ---Returns whether this tile's track is neither occupied nor reserved, or `nil` if no track is specified for this tile.
 ---@return boolean?
 function Tile:isTrackClear()

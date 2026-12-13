@@ -57,6 +57,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---Since protocol 5.23, the state of each shunting program, and what it waits for, is written when it changes (`SET_SHUNTING_PROGRAM`, see
 ---`ShuntingProgramState`, `ShuntingWaitReason`), with whether a new version of it waits for its task going on to finish, or it has been removed
 ---and stops then (see `Protocol.encodeShuntingFlags()`), and its tasks as the server does them, once it has been loaded (`SET_SHUNTING_TASKS`).
+---Since protocol 5.24, the tracks the dispatcher holds without a route (see `TrackHold`) are written when they change (`SET_TRACK_HOLD`):
+---who for (`TrackHoldHolder`, none once released) and why (`TrackHoldReason`).
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -71,7 +73,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 23, 0, 0xFF}
+Protocol.VERSION = {5, 24, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -101,6 +103,7 @@ Protocol.Op = {
 	SET_TRAIN_STATUS = 0x36,
 	SET_SHUNTING_PROGRAM = 0x37,
 	SET_SHUNTING_TASKS = 0x38,
+	SET_TRACK_HOLD = 0x39,
 	SIM_EVENT = 0x40,
 	SCENERY_SCRIPT_RESUMED = 0x41,
 	CLIENT_COMMAND = 0x42,

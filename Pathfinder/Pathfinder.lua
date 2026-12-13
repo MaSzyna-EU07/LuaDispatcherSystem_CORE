@@ -8,6 +8,7 @@ local PathMode = require("lua.core.Enums.PathMode")
 local SemaphoreType = require("lua.core.Enums.SemaphoreType")
 local Speed = require("lua.core.Enums.Speed")
 local Utils = require("lua.core.utils")
+local TrackHold = require("lua.core.TrackHold")
 local DirUtils = require("lua.core.Utils.DirUtils")
 
 ---@class Pathfinder : Class
@@ -24,6 +25,10 @@ function Pathfinder:new(start, target)
 	self.mode = PathMode.TRAIN
 	self.electrified = false
 	self.ignoreOccupied = false
+	---The key of the one the route is for (see `TrackHold.getKey()`), so that it keeps off the tracks held for others, or `nil` for a route set
+	---by the dispatcher by hand, which may go anywhere.
+	---@type string?
+	self.holder = nil
 
 	-- Each entry in this table is an exploration possibility.
 	--
@@ -69,6 +74,13 @@ end
 ---@param ignoreOccupied boolean Whether the occupancy should be ignored.
 function Pathfinder:setIgnoreOccupied(ignoreOccupied)
 	self.ignoreOccupied = ignoreOccupied
+end
+
+---Sets who the route is for, so that it keeps off the tracks the dispatcher holds for others (see `TrackHold`), unless the track state
+---is ignored (see `:setIgnoreOccupied()`).
+---@param holder string? The key of the holder, see `TrackHold.getKey()`, or `nil` for a route set by hand.
+function Pathfinder:setHolder(holder)
+	self.holder = holder
 end
 
 ---Returns a pathfinder entry for the specified combination of tile and the direction it has been entered from, or `nil` if it is not there.
@@ -272,6 +284,11 @@ function Pathfinder:canEnterTile(tile, prevTile)
 			-- A shunting route may end on an occupied track (e.g. to couple to cars), but not go through it.
 			-- The semaphore the route starts on is skipped, as its tile may belong to the track the vehicle is on.
 			_Log.write(string.format("At %s: Went past a train in shunting mode!", tile:getLocation()), Severity.DEBUG)
+			return false
+		end
+		-- A track the dispatcher holds for another move is taken, both to go over and to stop on.
+		if self.holder and TrackHold.isOthers(tile:getTrackHold(), self.holder) then
+			_Log.write(string.format("At %s: Track held for another move!", tile:getLocation()), Severity.DEBUG)
 			return false
 		end
 		-- A forced switch ("rozprucie") cannot be passed until it is unforced. Like the occupancy, this is temporary,

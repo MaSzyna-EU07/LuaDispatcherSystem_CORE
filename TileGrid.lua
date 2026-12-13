@@ -170,8 +170,9 @@ end
 ---@param head TrainHead? Where the front of the train is. If it is on the first track and its direction is known, the semaphore in front of the train is tried first.
 ---@param allowReverse boolean? If the direction of the train is known, whether the semaphores behind the train can be tried as well, e.g. when the train can change direction there.
 ---@param electrified boolean? Whether the train takes its power from the overhead line, so that the path goes only over electrified tracks.
+---@param holder string? Who the route is for, so that it keeps off the tracks held for others (see `Pathfinder:setHolder()`); `nil` by hand.
 ---@return Route?
-function TileGrid:pathfind(track1, track2, mode, ignoreOccupied, head, allowReverse, electrified)
+function TileGrid:pathfind(track1, track2, mode, ignoreOccupied, head, allowReverse, electrified, holder)
 	self:say(string.format("Finding path from %s to %s...", track1, track2), Severity.INFO)
 	local track1Info = self.index:getTrack(track1)
 	if not track1Info or not self.index:getTrack(track2) then
@@ -188,7 +189,7 @@ function TileGrid:pathfind(track1, track2, mode, ignoreOccupied, head, allowReve
 	-- Attempt to pathfind from any of the semaphores on the starting track.
 	for i, tile in ipairs(self:getPathStartTilesForTrain(track1, track1Info, mode, head, allowReverse)) do
 		self:say(string.format("Attempting with %s...", tile.semaphoreID), Severity.INFO)
-		local route = self:pathfindTiles(tile, target, mode, ignoreOccupied, electrified)
+		local route = self:pathfindTiles(tile, target, mode, ignoreOccupied, electrified, holder)
 		if route then
 			-- Hooray! The route has been found!
 			return route
@@ -330,8 +331,9 @@ end
 ---@param mode PathMode The mode of the dispatching: whether to display a train or a shunting signal.
 ---@param ignoreOccupied boolean? Whether track occupancy should be ignored.
 ---@param electrified boolean? Whether the train takes its power from the overhead line, so that the path goes only over electrified tracks.
+---@param holder string? Who the route is for, so that it keeps off the tracks held for others (see `Pathfinder:setHolder()`); `nil` by hand.
 ---@return Route?
-function TileGrid:pathfindTiles(tile1, tile2, mode, ignoreOccupied, electrified)
+function TileGrid:pathfindTiles(tile1, tile2, mode, ignoreOccupied, electrified, holder)
 	if not tile1:isSemaphore() then
 		-- The first tile must be a semaphore.
 		return nil
@@ -341,7 +343,7 @@ function TileGrid:pathfindTiles(tile1, tile2, mode, ignoreOccupied, electrified)
 		return nil
 	end
 	-- Summon a pathfinder and let it find the path...
-	return self:newPathfinder(tile1, tile2, mode, ignoreOccupied, electrified):findRoute()
+	return self:newPathfinder(tile1, tile2, mode, ignoreOccupied, electrified, holder):findRoute()
 end
 
 ---Returns a pathfinder between the two given tiles in the given mode, the same for planning (`:canReach()`) and for routing (`:pathfindTiles()`).
@@ -351,12 +353,14 @@ end
 ---@param mode PathMode The mode of the dispatching.
 ---@param ignoreOccupied boolean? Whether track occupancy should be ignored.
 ---@param electrified boolean? Whether the path goes only over electrified tracks.
+---@param holder string? Who the path is for, see `Pathfinder:setHolder()`.
 ---@return Pathfinder
-function TileGrid:newPathfinder(tile1, tile2, mode, ignoreOccupied, electrified)
+function TileGrid:newPathfinder(tile1, tile2, mode, ignoreOccupied, electrified, holder)
 	local pathfinder = Pathfinder(tile1, tile2)
 	pathfinder:setMode(mode)
 	pathfinder:setIgnoreOccupied(ignoreOccupied == true)
 	pathfinder:setElectrified(electrified == true)
+	pathfinder:setHolder(holder)
 	return pathfinder
 end
 
