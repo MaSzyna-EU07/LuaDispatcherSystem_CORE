@@ -24,5 +24,7 @@ local ShuntingWaitReason = {
 	UNCOUPLING = 9,
 	-- The program is paused for the problem named.
 	PROBLEM = 10,
+	-- The track named, with whom it is held for, is held for another move, e.g. by another shunting locomotive (since protocol 5.25).
+	TRACK_HELD = 11,
 }
 return ShuntingWaitReason

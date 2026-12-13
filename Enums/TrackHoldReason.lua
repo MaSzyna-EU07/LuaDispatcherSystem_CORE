@@ -7,5 +7,9 @@ local TrackHoldReason = {
 	PARKING = 1,
 	-- Held by hand, e.g. for track works.
 	DISPATCHER = 2,
+	-- The track a shunting locomotive takes the cars from (since protocol 5.25).
+	SHUNTING_CARS = 3,
+	-- The head track a shunting locomotive pulls the cars to, and pushes them on from (since protocol 5.25).
+	SHUNTING_HEAD = 4,
 }
 return TrackHoldReason

@@ -220,6 +220,7 @@
 	"shunting.trackHeld": "tor {track} jest trzymany: {holder}",
 	"shunting.trainDirectionUnknown": "nie wiadomo, z której strony jest czoło pociągu {train}",
 	"shunting.uncoupled": "wagony odczepione na {to}",
+	"shunting.waitsForTrack": "czeka na tor {track} od {minutes} min, trzymany: {holder}",
 	"shunting.waitsForTrain": "przebieg z {semaphore} czeka na pociąg {train}",
 	"shunting.wayMove": "ruch {move} z {moves}: do {target} bez sygnału, przez {tracks}, na polecenie dla maszynisty",
 	"shunting.wayWaitsForTrain": "jazda bez sygnału przez {tracks} czeka na pociąg {train}",

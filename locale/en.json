@@ -220,6 +220,7 @@
 	"shunting.trackHeld": "track {track} is held: {holder}",
 	"shunting.trainDirectionUnknown": "the end of train {train} where its front is is not known",
 	"shunting.uncoupled": "the cars uncoupled on {to}",
+	"shunting.waitsForTrack": "waits for track {track} for {minutes} min, held: {holder}",
 	"shunting.waitsForTrain": "the route from {semaphore} waits for train {train}",
 	"shunting.wayMove": "move {move} of {moves}: to {target} without a signal, through {tracks}, by a command to the driver",
 	"shunting.wayWaitsForTrain": "the move without a signal through {tracks} waits for the train {train}",
