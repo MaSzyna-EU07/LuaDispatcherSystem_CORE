@@ -18,7 +18,9 @@ local Utils = require("lua.core.utils")
 ---of its letters does not matter, as the simulator gives it in lower case), which stands on its home track and goes back there after each task: `{"id": "Rem-SM42", "locomotive": "SM42-550", "home": "Rem_It16",
 ---"tasks": [{"start": "09:45", "from": "Rem_It12", "to": "Rem_It102", "cars": "t"}, ...]}`. The tasks are done one after another, from the first
 ---one, each taking the cars from a track to another (see `ShuntingTask` and `ShuntingProgram` of the server); the start of a task, given as
----the start of a timetable, is the earliest one, and `"cars"` is `"t"` for freight cars (the default) or `"o"` for passenger ones.
+---the start of a timetable, is the earliest one, and `"cars"` is `"t"` for freight cars (the default) or `"o"` for passenger ones. A task may take
+---only `"count"` cars, the ones nearest to the locomotive coming to them, and `"couple": false` leaves the cars brought next to the ones standing
+---on the target track without coupling them (they are coupled by default).
 local TimetableFile = {}
 
 ---The fields of a station of a timetable which are numbers, in the order they are written.
@@ -487,7 +489,7 @@ end
 
 ---Adds to the given list what is wrong with the given shunting programs (see `TimetableFile`): a unique ID, the locomotive and its home track,
 ---and at least one task, each with a valid start, the track of the cars and the target track, different from each other and from the home
----track, and the kind of the cars, if given. With `getShuntingSchematic` given, the three tracks of each task have shunting targets
+---track, and the kind of the cars, the number of them and whether they are coupled on the target track, if given. With `getShuntingSchematic` given, the three tracks of each task have shunting targets
 ---on one schematic.
 ---@param programs table[] The programs.
 ---@param getShuntingSchematic (fun(trackID: string): any)? Returns the schematic where the given track has a shunting target, if any.
@@ -526,6 +528,12 @@ function TimetableFile.checkShunting(programs, getShuntingSchematic, problems)
 			end
 			if task.cars ~= nil and TimetableFile.SHUNTING_CARS[task.cars] == nil then
 				taskProblem(Message("shunting.program.badCars"))
+			end
+			if task.count ~= nil and (type(task.count) ~= "number" or task.count < 1 or task.count % 1 ~= 0) then
+				taskProblem(Message("shunting.program.badCount"))
+			end
+			if task.couple ~= nil and type(task.couple) ~= "boolean" then
+				taskProblem(Message("shunting.program.badCouple"))
 			end
 			local from, to = task.from, task.to
 			if type(from) ~= "string" or from == "" or type(to) ~= "string" or to == "" then
@@ -636,7 +644,7 @@ local STATION_KEYS = {"name", "track", "km", "speed", "tracks", "travelTime", "s
 local CIRCULATION_KEYS = {"id", "disabled", "carrier", "parking", "start", "timetables"}
 local START_KEYS = {"track", "sceneryEnd", "trainset"}
 local SHUNTING_KEYS = {"id", "locomotive", "home", "tasks"}
-local SHUNTING_TASK_KEYS = {"start", "from", "to", "cars"}
+local SHUNTING_TASK_KEYS = {"start", "from", "to", "cars", "count", "couple"}
 
 ---Returns the given value as JSON, the keys of an object in the given order and then the other ones in alphabetical order, so that the file
 ---written changes only where its data has changed.

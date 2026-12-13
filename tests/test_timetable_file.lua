@@ -202,6 +202,19 @@ T.test("the shunting programs are checked: the ID, the locomotive, the home trac
 	assert(problems == "Shunting program P1: task 1: track B has no shunting target\nShunting program P1: task 2: tracks H, A, C have no shunting targets on one schematic", problems)
 end)
 
+T.test("a task of a shunting program may take a number of the cars and say whether they are coupled on the target track", function()
+	local function check(task)
+		task.start, task.from, task.to = "09:00", "A", "B"
+		return texts(TimetableFile.check({shunting = {{id = "P1", locomotive = "L", home = "H", tasks = {task}}}}))
+	end
+	assert(check({count = 3, couple = false}) == "")
+	assert(check({count = 0}) == "Shunting program P1: task 1: the number of the cars must be an integer greater than 0")
+	assert(check({count = 1.5}) ~= "" and check({count = "3"}) ~= "")
+	assert(check({couple = "no"}) == "Shunting program P1: task 1: the coupling must be `true` or `false`")
+	local text = TimetableFile.encode({shunting = {{id = "P1", tasks = {{couple = false, count = 2, to = "B", from = "A", start = "09:00"}}}}})
+	assert(text:find('"to": "B",\n\t\t\t\t\t"count": 2,\n\t\t\t\t\t"couple": false\n', 1, true), text)
+end)
+
 T.test("the tasks of a shunting program start at the earliest on their times, each on the first day it can at or after the one before it", function()
 	local Time = require("lua.core.Time")
 	local times = assert(TimetableFile.findShuntingTimes({{start = "23:30"}, {start = "00:15"}, {start = "08:00+1"}, {start = "07:00"}}, Time.dhms(0, 23, 0, 0)))
