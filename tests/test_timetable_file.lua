@@ -301,4 +301,49 @@ T.test("a task of a shunting program takes as many cars as fit, and may take the
 	assert(json:find('"count": "fill".*"couple": false.*"pieces": true'), json)
 end)
 
+T.test("the shunting of a train with its own locomotive at a station is a list of actions dropping or picking up cars, at a stop before the last station", function()
+	local function problemOf(shunting, index, stopTime)
+		local data = timetable("A", "B", "10:00")
+		data.stations[index or 2].shunting = shunting
+		if stopTime == false then
+			data.stations[2].stopTime = nil
+		end
+		local problems = TimetableFile.checkTimetable("R1", data)
+		return problems[1] and problems[1]:toText("en") or nil
+	end
+	assert(problemOf({{drop = 2, to = "Rem_It10"}, {drop = 1, to = "Rem_It12", couple = true}, {pickup = "Rem_It14"}, {pickup = "Rem_It14", count = 3}}) == nil)
+	assert(problemOf({{drop = 2, to = "Rem_It10"}}, 1) == nil, "at the first station, where it starts")
+	assert(problemOf({}) == nil, "no actions")
+	assert(problemOf("o2 Rem_It10"):find("list of actions", 1, true))
+	assert(problemOf({{drop = 2, to = "Rem_It10"}}, 3):find("ends its run", 1, true))
+	assert(problemOf({{drop = 2, to = "Rem_It10"}}, 2, false):find("does not stop", 1, true))
+	assert(problemOf({{drop = 2}}):find("action 1: an action has either", 1, true))
+	assert(problemOf({{pickup = "Rem_It14"}, {drop = 0, to = "Rem_It10"}}):find("action 2: the number of the cars", 1, true))
+	assert(problemOf({{pickup = "Rem_It14", count = 1.5}}):find("whole number", 1, true))
+	assert(problemOf({{drop = 1, to = "Rem_It10", couple = "yes"}}):find("`couple`", 1, true))
+	assert(problemOf({{pickup = "Rem_It14", to = "Rem_It10"}}):find("an action has either", 1, true))
+	-- Leaving the last cars, or all of them, on the track of the train.
+	assert(problemOf({{leave = 2}, {leave = true}}) == nil)
+	assert(problemOf({{leave = 0}}):find("`leave` must be", 1, true))
+	assert(problemOf({{leave = false}}):find("`leave` must be", 1, true))
+	assert(problemOf({{leave = 2, to = "Rem_It10"}}):find("an action has either", 1, true))
+	-- With the map, the tracks have to be shunting targets.
+	local data = {version = 1, timetables = {R1 = timetable("A", "B", "10:00")}, circulations = {}}
+	data.timetables.R1.stations[2].shunting = {{drop = 1, to = "Rem_It10"}, {pickup = "Nowhere"}}
+	local problems = TimetableFile.check(data, {getShuntingSchematic = function(trackID) return trackID == "Rem_It10" and {} or nil end})
+	assert(#problems == 1 and problems[1]:toText("en"):find("action 2", 1, true) and problems[1]:toText("en"):find("Nowhere", 1, true), problems[1] and problems[1]:toText("en"))
+end)
+
+T.test("the actions of the shunting of a station are written with their keys in a fixed order", function()
+	local data = {version = 1, timetables = {R1 = timetable("A", "B", "10:00")}, circulations = {}}
+	data.timetables.R1.stations[2].shunting = {{couple = true, to = "Rem_It10", drop = 2}, {count = 1, pickup = "Rem_It14"}, {leave = true}}
+	local text = TimetableFile.encode(data)
+	assert(text:find('"leave": true', 1, true), text)
+	local drop, to, couple = text:find('"drop"', 1, true), text:find('"to"', 1, true), text:find('"couple"', 1, true)
+	local pickup, count = text:find('"pickup"', 1, true), text:find('"count"', 1, true)
+	assert(drop < to and to < couple and couple < pickup and pickup < count, text)
+	assert(text:find('"stopTime": 2,\n\t*"shunting"'), "after the other keys of the station: " .. text)
+	assert(json.decode(text).timetables.R1.stations[2].shunting[1].drop == 2)
+end)
+
 T.finish()

@@ -372,8 +372,107 @@ function TimetableFile.checkTimetable(number, data, stations)
 				table.insert(problems, Message("timetables.notNumber", {train = number, station = tostring(name), field = Message("timetables.field." .. field)}))
 			end
 		end
+		local shuntingProblem = station.shunting ~= nil and TimetableFile.checkStationShunting(station.shunting, i, data.stations) or nil
+		if shuntingProblem then
+			table.insert(problems, Message("timetables.shunting", {train = number, station = tostring(name), problem = shuntingProblem}))
+		end
 	end
 	return problems
+end
+
+---Returns whether the given value is a number of cars: a whole number greater than 0.
+---@param value any The value.
+---@return boolean
+local function isCarCount(value)
+	return type(value) == "number" and value >= 1 and value % 1 == 0
+end
+
+---Returns whether the given value is the ID of a track: a text which is not empty.
+---@param value any The value.
+---@return boolean
+local function isTrackID(value)
+	return type(value) == "string" and value ~= ""
+end
+
+---Returns what is wrong with the given action of the shunting of a train with its own locomotive, see `TimetableFile.checkStationShunting()`,
+---or `nil`.
+---@param action any The action.
+---@return Message?
+function TimetableFile.checkShuntingAction(action)
+	if type(action) ~= "table" then
+		return Message("timetables.shunting.badAction")
+	end
+	if action.leave ~= nil then
+		if action.drop ~= nil or action.pickup ~= nil or action.count ~= nil or action.to ~= nil or action.couple ~= nil then
+			return Message("timetables.shunting.badAction")
+		elseif action.leave ~= true and not isCarCount(action.leave) then
+			return Message("timetables.shunting.badLeave")
+		end
+		return nil
+	end
+	if action.drop ~= nil then
+		if action.pickup ~= nil or action.count ~= nil or not isTrackID(action.to) then
+			return Message("timetables.shunting.badAction")
+		elseif not isCarCount(action.drop) then
+			return Message("timetables.shunting.badCount")
+		elseif action.couple ~= nil and type(action.couple) ~= "boolean" then
+			return Message("timetables.shunting.badCouple")
+		end
+		return nil
+	end
+	if not isTrackID(action.pickup) or action.to ~= nil or action.couple ~= nil then
+		return Message("timetables.shunting.badAction")
+	elseif action.count ~= nil and not isCarCount(action.count) then
+		return Message("timetables.shunting.badCount")
+	end
+	return nil
+end
+
+---Returns what is wrong with the shunting of the train with its own locomotive at the given station of its timetable (the `shunting` field
+---of the station, see `TrainShunting` of the server), or `nil`. The shunting is a list of actions, done in their order: dropping the given
+---number of the cars nearest to the locomotive on a track (`drop`, `to`), coupling them to the cars standing there if told so (`couple`),
+---picking up the cars standing on a track (`pickup`), all of them or the given number of the ones at its end (`count`), or leaving the given
+---number of the cars at the end of the train, or all of them with `true`, on the track it stands on (`leave`).
+---It is done at a station where the train stops, but not at the last one, where it ends its run.
+---@param shunting any The shunting.
+---@param index integer The index of the station.
+---@param stations table[] The stations of the timetable.
+---@return Message?
+function TimetableFile.checkStationShunting(shunting, index, stations)
+	if type(shunting) ~= "table" or (#shunting == 0 and next(shunting) ~= nil) then
+		return Message("timetables.shunting.notList")
+	elseif index == #stations then
+		return Message("timetables.shunting.lastStation")
+	end
+	local stopTime = stations[index].stopTime
+	if index > 1 and not (type(stopTime) == "number" and stopTime > 0) then
+		return Message("timetables.shunting.noStop")
+	end
+	for i, action in ipairs(shunting) do
+		local problem = TimetableFile.checkShuntingAction(action)
+		if problem then
+			return Message("timetables.shunting.action", {index = i, problem = problem})
+		end
+	end
+	return nil
+end
+
+---Returns the tracks the shunting of the given station of a timetable goes to, see `TimetableFile.checkStationShunting()`: each action's,
+---with its index, for the actions which have one.
+---@param station table The station.
+---@return {index: integer, track: string}[]
+function TimetableFile.getShuntingTracks(station)
+	local tracks = {}
+	if type(station.shunting) ~= "table" then
+		return tracks
+	end
+	for i, action in ipairs(station.shunting) do
+		local track = type(action) == "table" and (action.to or action.pickup) or nil
+		if isTrackID(track) then
+			table.insert(tracks, {index = i, track = track})
+		end
+	end
+	return tracks
 end
 
 ---@alias TimetableFileCheckOptions {stations: table<string, table<string, true>>?, checkTimetable: (fun(number: string, data: table): Message?)?, checkStart: (fun(start: table, problem: fun(message: Message)))?, getShuntingSchematic: (fun(trackID: string): any)?, getStationForTrack: (fun(trackID: string): string?)?}
@@ -405,6 +504,16 @@ function TimetableFile.check(data, options)
 		local mapProblem = #timetableProblems == 0 and options.checkTimetable and options.checkTimetable(number, timetables[number])
 		if mapProblem then
 			table.insert(problems, mapProblem)
+		end
+		if #timetableProblems == 0 and options.getShuntingSchematic then
+			for j, station in ipairs(timetables[number].stations) do
+				for k, target in ipairs(TimetableFile.getShuntingTracks(station)) do
+					if not options.getShuntingSchematic(target.track) then
+						local problem = Message("timetables.shunting.action", {index = target.index, problem = Message("shunting.noShuntTarget", {track = target.track})})
+						table.insert(problems, Message("timetables.shunting", {train = number, station = tostring(station.name), problem = problem}))
+					end
+				end
+			end
 		end
 	end
 	local ids, used = {}, {}
@@ -782,7 +891,8 @@ end
 ---The keys of a timetable and of a station of it in the order they are written, see `TimetableFile.encode()`. The other keys come after them,
 ---in alphabetical order.
 local TIMETABLE_KEYS = {"start", "category", "name", "line", "return", "stations"}
-local STATION_KEYS = {"name", "track", "km", "speed", "tracks", "travelTime", "stopTime", "runAround"}
+local STATION_KEYS = {"name", "track", "km", "speed", "tracks", "travelTime", "stopTime", "runAround", "shunting"}
+local STATION_SHUNTING_KEYS = {"drop", "pickup", "leave", "count", "to", "couple"}
 local CIRCULATION_KEYS = {"id", "disabled", "carrier", "parking", "start", "timetables"}
 local START_KEYS = {"track", "sceneryEnd", "trainset"}
 local SHUNTING_KEYS = {"id", "locomotive", "home", "tasks"}
@@ -802,8 +912,9 @@ local function encodeValue(value, order, indent, nested)
 	local inner = indent .. "\t"
 	if #value > 0 or next(value) == nil then
 		local items = {}
+		-- The items of an array take the order given for it, e.g. for the key it is under, or else the one of all the arrays.
 		for i, item in ipairs(value) do
-			table.insert(items, inner .. encodeValue(item, nested and nested["[]"], inner, nested))
+			table.insert(items, inner .. encodeValue(item, order or (nested and nested["[]"]), inner, nested))
 		end
 		if #items == 0 then
 			return "[]"
@@ -862,7 +973,7 @@ function TimetableFile.encode(data)
 	table.sort(numbers)
 	local items = {}
 	for i, number in ipairs(numbers) do
-		table.insert(items, "\t\t" .. json.encode(number) .. ": " .. encodeValue(timetables[number], TIMETABLE_KEYS, "\t\t", {["[]"] = STATION_KEYS}))
+		table.insert(items, "\t\t" .. json.encode(number) .. ": " .. encodeValue(timetables[number], TIMETABLE_KEYS, "\t\t", {["[]"] = STATION_KEYS, shunting = STATION_SHUNTING_KEYS}))
 	end
 	add("timetables", #items > 0 and ("{\n" .. table.concat(items, ",\n") .. "\n\t}") or "{}")
 	add("circulations", encodeValue(Utils.asTable(data.circulations), nil, "\t", {["[]"] = CIRCULATION_KEYS, start = START_KEYS}))

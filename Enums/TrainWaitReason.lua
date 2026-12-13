@@ -44,5 +44,7 @@ local TrainWaitReason = {
 	PARKED = 18,
 	-- The train waits until the shunting locomotive named has brought the cars of a shunting program to it (see `ShuntingProgram`).
 	SHUNTING = 19,
+	-- The train shunts with its own locomotive at its stop, dropping or picking up cars (see `TrainShunting`), as its timetable tells.
+	TRAIN_SHUNTING = 20,
 }
 return TrainWaitReason

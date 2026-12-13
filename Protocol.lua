@@ -64,6 +64,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---Since protocol 5.26, the way past a semaphore showing the substitute signal is held instead of reserved (`TrackHoldReason.SUBSTITUTE`).
 ---Since protocol 5.27, the client can ask for the substitute signal lit by hand (the command `sz`, see `TileGrid:pathfindSubstitute()`).
 ---Since protocol 5.28, the tracks a locomotive running around its train goes to are held for it (`TrackHoldReason.RUN_AROUND`).
+---Since protocol 5.29, a train can shunt with its own locomotive at its stop (`TrainWaitReason.TRAIN_SHUNTING`), and the client can skip
+---that shunting (the command `mpx`).
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -78,7 +80,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 28, 0, 0xFF}
+Protocol.VERSION = {5, 29, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
