@@ -11,5 +11,7 @@ local TrackHoldReason = {
 	SHUNTING_CARS = 3,
 	-- The head track a shunting locomotive pulls the cars to, and pushes them on from (since protocol 5.25).
 	SHUNTING_HEAD = 4,
+	-- A track of the way of a move past a semaphore showing the substitute signal (Sz), which sets no route (since protocol 5.26).
+	SUBSTITUTE = 5,
 }
 return TrackHoldReason

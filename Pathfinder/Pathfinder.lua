@@ -10,6 +10,7 @@ local Speed = require("lua.core.Enums.Speed")
 local Utils = require("lua.core.utils")
 local TrackHold = require("lua.core.TrackHold")
 local DirUtils = require("lua.core.Utils.DirUtils")
+local TrackHoldReason = require("lua.core.Enums.TrackHoldReason")
 
 ---@class Pathfinder : Class
 ---@overload fun(start: Tile, target: Tile): Pathfinder
@@ -286,8 +287,10 @@ function Pathfinder:canEnterTile(tile, prevTile)
 			_Log.write(string.format("At %s: Went past a train in shunting mode!", tile:getLocation()), Severity.DEBUG)
 			return false
 		end
-		-- A track the dispatcher holds for another move is taken, both to go over and to stop on.
-		if self.holder and TrackHold.isOthers(tile:getTrackHold(), self.holder) then
+		-- A track the dispatcher holds for another move is taken, both to go over and to stop on. A route set by hand may take it,
+		-- unless it is held for the way past a substitute signal, which is a route without a reservation (see `Itinerary:getProblems()`).
+		local hold = tile:getTrackHold()
+		if TrackHold.isOthers(hold, self.holder) and (self.holder or assert(hold).reason == TrackHoldReason.SUBSTITUTE) then
 			_Log.write(string.format("At %s: Track held for another move!", tile:getLocation()), Severity.DEBUG)
 			return false
 		end
@@ -414,7 +417,9 @@ function Pathfinder:getItineraries(path)
 		end
 		-- Make a new itinerary if we have crossed an itinerary boundary (a semaphore).
 		if boundary and i < #path then
-			table.insert(itineraries, Itinerary())
+			local itinerary = Itinerary()
+			itinerary.holder = self.holder
+			table.insert(itineraries, itinerary)
 			itinerarySemaphoreNoW24 = node.tile.semaphoreNoW24
 		end
 		local itinerary = assert(itineraries[#itineraries], "First tile is not a valid tile for an itinerary! Must be a semaphore!")

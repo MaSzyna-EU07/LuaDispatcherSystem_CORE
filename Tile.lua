@@ -5,6 +5,7 @@ local SemaphoreType = require("lua.core.Enums.SemaphoreType")
 local Protocol = require("lua.core.Protocol")
 local Utils = require("lua.core.utils")
 local DirUtils = require("lua.core.Utils.DirUtils")
+local TrackHoldReason = require("lua.core.Enums.TrackHoldReason")
 
 ---@class Tile : Class
 ---@overload fun(schematic: Schematic, x: integer, y: integer): Tile
@@ -333,6 +334,18 @@ end
 function Tile:isTrackReserved()
 	local track = self:getTrack()
 	return track and track.reserved
+end
+
+---Returns whether a route is set over this tile's track: it is reserved, or held for the way past a semaphore showing the substitute signal,
+---which reserves nothing (see `TrackHoldReason.SUBSTITUTE`). Returns `nil` if no track is specified for this tile.
+---@return boolean?
+function Tile:isTrackOnRoute()
+	local track = self:getTrack()
+	if not track then
+		return nil
+	end
+	local hold = self:getTrackHold()
+	return track.reserved or (hold ~= nil and hold.reason == TrackHoldReason.SUBSTITUTE)
 end
 
 ---Returns the hold of this tile's track by the dispatcher (see `TrackHold`), if it is held, as the server keeps it (see `Objects:getTrackHold()`)

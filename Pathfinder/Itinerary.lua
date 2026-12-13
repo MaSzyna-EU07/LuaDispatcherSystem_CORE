@@ -5,6 +5,8 @@ local SpeedUtils = require("lua.core.Utils.SpeedUtils")
 local BlockadeDirection = require("lua.core.Enums.BlockadeDirection")
 local Message = require("lua.core.Message")
 local Utils = require("lua.core.utils")
+local TrackHold = require("lua.core.TrackHold")
+local TrackHoldReason = require("lua.core.Enums.TrackHoldReason")
 
 ---A tile-agnostic class which is the result of pathfinding.
 ---Itineraries are currently fully transient; this might change in the future but without compromising the automation (i.e. caching is a viable option).
@@ -51,6 +53,10 @@ function Itinerary:new()
 	self.w26 = nil
 	---@type string|Speed
 	self.next = nil
+	---The key of who the route is for, as the pathfinder has been told it (see `Pathfinder:setHolder()`), or `nil` for a route set by hand:
+	---the tracks held for others are kept off (see `:getProblems()`).
+	---@type string?
+	self.holder = nil
 end
 
 ---Adds a track to this itinerary. Duplicates are ignored, but their tiles are kept.
@@ -123,8 +129,11 @@ function Itinerary:setNext(next)
 end
 
 ---Returns what keeps this itinerary from being dispatched now, in the order of the path, or an empty list if nothing does:
----the line track behind it (see `:getLineProblem()`), a track which is occupied (unless the route is for shunting, Ms2) or reserved,
----a forced switch ("rozprucie"), a switch which would have to be thrown while its track is not clear, and the semaphore if it does not
+---the line track behind it (see `:getLineProblem()`), a track which is reserved, held for someone else (see `TrackHold`; for a route set
+---by hand, only a track of the way past a substitute signal, as the dispatcher may set a route over the others), or occupied (unless
+---the route is for shunting, Ms2),
+---a forced switch ("rozprucie"), a switch which would have to be thrown while its track is not clear or is held for the way past
+---a substitute signal (see `TrackHoldReason.SUBSTITUTE`), and the semaphore if it does not
 ---show a stop signal. The tracks are checked in the order of the path, and the switches in the order of their IDs, so that the same
 ---problems are found each time.
 ---@return ItineraryProblem[]
@@ -144,6 +153,9 @@ function Itinerary:getProblems()
 			local semaphore = track.semaphore
 			local text = semaphore and Message("itinerary.reservedBy", {track = trackID, semaphore = semaphore.id}) or Message("itinerary.reserved", {track = trackID})
 			table.insert(problems, {text = text, tiles = tiles})
+		elseif self:isHeldForOthers(trackID) then
+			local hold = assert(_Obj:getTrackHold(trackID))
+			table.insert(problems, {text = Message("itinerary.held", {track = trackID, holder = TrackHold.describe(hold)}), tiles = tiles})
 		elseif track.occupied and self.speed ~= Speed.MS2 then
 			local train = _Obj:getTrackTrain(track)
 			local text = train and Message("itinerary.occupiedBy", {track = trackID, train = train}) or Message("itinerary.occupied", {track = trackID})
@@ -161,7 +173,7 @@ function Itinerary:getProblems()
 		-- A forced switch ("rozprucie") is out of service until it is unforced, so no signal may lead over it.
 		if switch.forced then
 			table.insert(problems, {text = Message("itinerary.switchForced", {switch = switchID}), tiles = tiles})
-		elseif track and not track:isClear() and switch.state ~= self.switches[switchID] then
+		elseif track and (not track:isClear() or Itinerary.isSubstituteHeld(trackID)) and switch.state ~= self.switches[switchID] then
 			table.insert(problems, {text = Message("itinerary.switchTrackNotClear", {switch = switchID, track = trackID}), tiles = tiles})
 		end
 	end
@@ -171,6 +183,27 @@ function Itinerary:getProblems()
 		table.insert(problems, {text = Message("itinerary.semaphoreNotStop", {semaphore = self.semaphore}), tiles = {self.semaphoreTile}})
 	end
 	return problems
+end
+
+---Returns whether the given track is held for the way past a semaphore showing the substitute signal (see `TrackHoldReason.SUBSTITUTE`),
+---so that no switch is thrown under it.
+---@param trackID string The track.
+---@return boolean
+function Itinerary.isSubstituteHeld(trackID)
+	local hold = _Obj.getTrackHold and _Obj:getTrackHold(trackID)
+	return hold ~= nil and hold.reason == TrackHoldReason.SUBSTITUTE
+end
+
+---Returns whether the given track is held for someone else than the one this route is for, so that it is not set (see `:getProblems()`).
+---@private
+---@param trackID string The track.
+---@return boolean
+function Itinerary:isHeldForOthers(trackID)
+	local hold = _Obj.getTrackHold and _Obj:getTrackHold(trackID)
+	if not TrackHold.isOthers(hold, self.holder) then
+		return false
+	end
+	return self.holder ~= nil or assert(hold).reason == TrackHoldReason.SUBSTITUTE
 end
 
 ---Returns what keeps this itinerary from leading onto the line track behind it, or `nil` if nothing does: a closed track
