@@ -54,6 +54,9 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---Since protocol 5.21, the station track named by the status of a train is separated from the station by a tab, not by the Polish `, tor `
 ---(see `Protocol.encodeStationTrack()`), so that the client tells it in its own words.
 ---Since protocol 5.22, a train can wait for the cars which a shunting locomotive brings to it (`TrainWaitReason.SHUNTING`).
+---Since protocol 5.23, the state of each shunting program, and what it waits for, is written when it changes (`SET_SHUNTING_PROGRAM`, see
+---`ShuntingProgramState`, `ShuntingWaitReason`), with whether a new version of it waits for its task going on to finish, or it has been removed
+---and stops then (see `Protocol.encodeShuntingFlags()`), and its tasks as the server does them, once it has been loaded (`SET_SHUNTING_TASKS`).
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -68,7 +71,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 22, 0, 0xFF}
+Protocol.VERSION = {5, 23, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -96,6 +99,8 @@ Protocol.Op = {
 	SET_VEHICLE_TIMETABLE = 0x34,
 	SET_TRAIN_CONSIST = 0x35,
 	SET_TRAIN_STATUS = 0x36,
+	SET_SHUNTING_PROGRAM = 0x37,
+	SET_SHUNTING_TASKS = 0x38,
 	SIM_EVENT = 0x40,
 	SCENERY_SCRIPT_RESUMED = 0x41,
 	CLIENT_COMMAND = 0x42,
@@ -482,6 +487,23 @@ end
 ---@return integer?
 function Protocol.decodeOptionalEnum(byte)
 	return byte ~= 0xFF and byte or nil
+end
+
+---Returns the byte of the flags of a shunting program (`SET_SHUNTING_PROGRAM`): bit 1 - a new version of it, loaded again from the file, waits
+---for its task going on to finish, bit 2 - it has been removed from the file, and stops once that task has finished.
+---@param pending boolean? Whether a new version waits.
+---@param removing boolean? Whether it has been removed.
+---@return integer
+function Protocol.encodeShuntingFlags(pending, removing)
+	return (pending and 1 or 0) + (removing and 2 or 0)
+end
+
+---Returns whether a new version of a shunting program waits, and whether it has been removed, from the byte of its flags, see
+---`Protocol.encodeShuntingFlags()`.
+---@param byte integer The byte.
+---@return boolean, boolean
+function Protocol.decodeShuntingFlags(byte)
+	return byte % 2 == 1, math.floor(byte / 2) % 2 == 1
 end
 
 ---Returns the byte of the signs a semaphore shows besides its image: bit 1 - W24, bits 2 and 3 - W26, `1` for the suburban tracks (`p`)

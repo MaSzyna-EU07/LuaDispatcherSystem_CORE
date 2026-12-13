@@ -828,6 +828,14 @@ local function encodeValue(value, order, indent, nested)
 	return "{\n" .. table.concat(items, ",\n") .. "\n" .. indent .. "}"
 end
 
+---Returns the JSON of the given shunting program, its keys and the ones of its tasks in a fixed order, as the file has it (see `TimetableFile.encode()`):
+---e.g. to tell whether a program has changed, or to send it.
+---@param program table The program.
+---@return string
+function TimetableFile.encodeShuntingProgram(program)
+	return encodeValue(program, SHUNTING_KEYS, "", {["[]"] = SHUNTING_TASK_KEYS})
+end
+
 ---Returns the text of the file of the given data: JSON with the timetables in the order of their numbers, the keys of each one in a fixed order
 ---(see `TIMETABLE_KEYS`), the circulations in their order, and the shunting programs with their tasks in their order, so that the file changes
 ---only where its data has changed.

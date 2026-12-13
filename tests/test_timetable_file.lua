@@ -279,4 +279,13 @@ T.test("the shunting programs are written with their keys and their tasks in a f
 	assert(not TimetableFile.encode({timetables = {}, circulations = {}}):find("shunting"), "no shunting without programs")
 end)
 
+T.test("the JSON of a shunting program has its keys in a fixed order, so that a program is compared by it", function()
+	local a = {id = "P1", locomotive = "SM42", home = "H", tasks = {{start = "09:00", from = "A", to = "B", count = 2}}}
+	local b = {tasks = {{count = 2, to = "B", from = "A", start = "09:00"}}, home = "H", locomotive = "SM42", id = "P1"}
+	local json = TimetableFile.encodeShuntingProgram(a)
+	assert(json == TimetableFile.encodeShuntingProgram(b) and json:find('"id".*"locomotive".*"home".*"tasks".*"start".*"from".*"to".*"count"'), json)
+	b.tasks[1].to = "C"
+	assert(TimetableFile.encodeShuntingProgram(b) ~= json)
+end)
+
 T.finish()
