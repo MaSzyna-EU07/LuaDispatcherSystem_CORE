@@ -116,6 +116,8 @@
 	"route.notSet": "Route from {from} to {to} not set: {reason}",
 	"route.obstacles": "{count} obstacles, shown on the schematic",
 	"route.setUpTo": "Route from {from} to {to} set only up to {upTo}: {reason}",
+	"route.substituteCannotShow": "Semaphore {semaphore} cannot show the substitute signal",
+	"route.substituteForTrain": "Substitute signal of {semaphore} lit for train {train}",
 	"route.substituteRelit": "The substitute signal of {semaphore} has gone out before it has been passed ({holder}): it will be lit again in {seconds} s",
 	"route.taken": "Train {other} has taken the route from {semaphore} set for train {train}: it is set again for {train} once its way is free",
 	"route.wayTaken": "its way is taken",

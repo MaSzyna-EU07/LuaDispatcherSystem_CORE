@@ -116,6 +116,8 @@
 	"route.notSet": "Nie ustawiono przebiegu z {from} do {to}: {reason}",
 	"route.obstacles": "przeszkody ({count}) zaznaczone na schemacie",
 	"route.setUpTo": "Przebieg z {from} do {to} ustawiono tylko do {upTo}: {reason}",
+	"route.substituteCannotShow": "Semafor {semaphore} nie może pokazać sygnału zastępczego",
+	"route.substituteForTrain": "Sygnał zastępczy na {semaphore} zapalony dla pociągu {train}",
 	"route.substituteRelit": "Sygnał zastępczy na {semaphore} zgasł, zanim go minięto ({holder}): zostanie zapalony ponownie za {seconds} s",
 	"route.taken": "Pociąg {other} zajął przebieg z {semaphore} ustawiony dla pociągu {train}: zostanie ustawiony ponownie dla {train}, gdy droga będzie wolna",
 	"route.wayTaken": "droga jest zajęta",

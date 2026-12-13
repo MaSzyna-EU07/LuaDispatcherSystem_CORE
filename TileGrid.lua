@@ -346,6 +346,21 @@ function TileGrid:pathfindTiles(tile1, tile2, mode, ignoreOccupied, electrified,
 	return self:newPathfinder(tile1, tile2, mode, ignoreOccupied, electrified, holder):findRoute()
 end
 
+---Attempts to find the way for the substitute signal (Sz) the dispatcher lights by hand on the semaphore of the first given tile,
+---to the second given tile, see `Pathfinder:setSubstitute()`. Returns the route, whose first itinerary shows Sz, or `nil` if there is none.
+---@param tile1 Tile The tile of the semaphore.
+---@param tile2 Tile The tile to get to.
+---@param holder string Who the way is for, see `Pathfinder:setHolder()`.
+---@return Route?
+function TileGrid:pathfindSubstitute(tile1, tile2, holder)
+	if not tile1:isSemaphore() or not tile1.semaphoreAllowSz then
+		return nil
+	end
+	local pathfinder = self:newPathfinder(tile1, tile2, PathMode.TRAIN, false, nil, holder)
+	pathfinder:setSubstitute(true)
+	return pathfinder:findRoute()
+end
+
 ---Returns a pathfinder between the two given tiles in the given mode, the same for planning (`:canReach()`) and for routing (`:pathfindTiles()`).
 ---@private
 ---@param tile1 Tile The tile to start from.

@@ -26,6 +26,8 @@ function Pathfinder:new(start, target)
 	self.mode = PathMode.TRAIN
 	self.electrified = false
 	self.ignoreOccupied = false
+	---Whether the route is for the substitute signal (Sz) lit by hand, see `:setSubstitute()`.
+	self.substitute = false
 	---The key of the one the route is for (see `TrackHold.getKey()`), so that it keeps off the tracks held for others, or `nil` for a route set
 	---by the dispatcher by hand, which may go anywhere.
 	---@type string?
@@ -47,7 +49,9 @@ function Pathfinder:new(start, target)
 	-- `tile` is the tile of the entry, so that the entry can be found again when it comes out of `open`.
 	-- `w24` tells whether the last semaphore passed, whose signal the tile is under, can show the W24 sign (see `Tile.semaphoreNoW24`):
 	-- a tile which makes the semaphore show it (`Tile.targetW24`) can be entered only then.
-	---@alias PathfinderEntry {cost: {base: number, heuristic: number, total: number}, explored: boolean, speed: integer, w24: boolean, dirFrom: integer, prevDirFrom: integer?, order: integer?, tile: Tile?}
+	-- `beyond` tells whether the path has gone past a semaphore after the first one, so that the tile is not under the signal of the first one
+	-- (see `:setSubstitute()`).
+	---@alias PathfinderEntry {cost: {base: number, heuristic: number, total: number}, explored: boolean, speed: integer, w24: boolean, beyond: boolean, dirFrom: integer, prevDirFrom: integer?, order: integer?, tile: Tile?}
 	---@type table<Tile, table<integer, PathfinderEntry>>
 	self.tiles = {}
 	---@type integer?
@@ -75,6 +79,15 @@ end
 ---@param ignoreOccupied boolean Whether the occupancy should be ignored.
 function Pathfinder:setIgnoreOccupied(ignoreOccupied)
 	self.ignoreOccupied = ignoreOccupied
+end
+
+---Sets whether the route is for the substitute signal (Sz) the dispatcher lights by hand on the first semaphore: under its signal,
+---the path may go over occupied tracks and forced switches ("rozprucie"), but a forced switch, or one whose track is occupied, is gone over
+---only as it lies, as it cannot be thrown. The tracks held for others are kept off, and so are the reserved ones (see `Itinerary.substitute`).
+---Past the next semaphore, the path is found as for any route. The first itinerary shows Sz (see `:getItineraries()`).
+---@param substitute boolean Whether the route is for Sz.
+function Pathfinder:setSubstitute(substitute)
+	self.substitute = substitute
 end
 
 ---Sets who the route is for, so that it keeps off the tracks the dispatcher holds for others (see `TrackHold`), unless the track state
@@ -127,7 +140,7 @@ function Pathfinder:createInitialPossibility()
 	assert(Utils.tableIsEmpty(self.tiles), "Attempted to create initial possibilities for a non-empty pathfinder!")
 	local dir = assert(self.start:getSemaphoreDirection() or self.start:getWarpExitDirection(), string.format("First tile %s must be a semaphore or an exit! (if you're reading this that means it isn't lol)", self.start:getLocation()))
 	local dirFrom = DirUtils.invertDir(dir)
-	self:setEntry(self.start, dirFrom, {cost = {base = 0, heuristic = self:getHeuristic(self.start), total = self:getHeuristic(self.start)}, explored = false, speed = math.huge, w24 = not self.start.semaphoreNoW24, dirFrom = dirFrom})
+	self:setEntry(self.start, dirFrom, {cost = {base = 0, heuristic = self:getHeuristic(self.start), total = self:getHeuristic(self.start)}, explored = false, speed = math.huge, w24 = not self.start.semaphoreNoW24, beyond = false, dirFrom = dirFrom})
 end
 
 ---Does a single step of the pathfinding procedure.
@@ -195,10 +208,14 @@ function Pathfinder:exploreTile(tile, dirFrom)
 		if nextTile and boundary then
 			w24 = not nextTile.semaphoreNoW24
 		end
+		-- Under the substitute signal of the first semaphore, the occupied tracks and the forced switches are gone over, see `:setSubstitute()`.
+		local beyond = entry.beyond or (boundary and true or false)
+		local relaxed = self.substitute and not beyond
 		-- Explored entries are final. Reopening one would change the parent of an entry which may already have descendants,
 		-- and that can create a cycle in the chain which `:getPath()` follows.
 		-- A tile which needs the W24 sign is not entered under the signal of a semaphore which has none.
-		if nextTile and not (existingEntry and existingEntry.explored) and nextTile:isTargetForW24(w24) and self:canEnterTile(nextTile, tile) then
+		if nextTile and not (existingEntry and existingEntry.explored) and nextTile:isTargetForW24(w24) and self:canEnterTile(nextTile, tile, relaxed)
+			and (not self.substitute or entry.beyond or self:keepsSwitches(tile, dirFrom, direction)) then
 			-- Check the maximum speed for the PREVIOUS tile, as we don't know where we'll go from the tile we are stepping on.
 			-- A speed restriction stays in force until the next semaphore.
 			local speed = math.min(entry.speed, tile:getSpeedForDirections(dirFrom, direction))
@@ -215,6 +232,7 @@ function Pathfinder:exploreTile(tile, dirFrom)
 				explored = false,
 				speed = speed,
 				w24 = w24,
+				beyond = beyond,
 				dirFrom = nextDirFrom,
 				prevDirFrom = dirFrom
 			}
@@ -264,19 +282,48 @@ function Pathfinder:isCurrentEntry(entry)
 	return self:getEntry(entry.tile, entry.dirFrom) == entry
 end
 
+---Returns whether the given switch tile, gone through from the first given direction to the second one, keeps its switches as they lie,
+---if they cannot be thrown: a forced switch ("rozprucie"), or one whose track is occupied (see `:setSubstitute()`). Any other tile does.
+---@private
+---@param tile Tile The tile.
+---@param dirFrom integer The direction the tile is entered from.
+---@param direction integer The direction the tile is left in.
+---@return boolean
+function Pathfinder:keepsSwitches(tile, dirFrom, direction)
+	if not tile:isSwitch() or not (tile:isSwitchForced() or tile:isTrackOccupied()) then
+		return true
+	end
+	for suffix, state in pairs(tile:getSwitchStatesForDirections(dirFrom, direction)) do
+		local switch = tile.switchID and _Obj:getSwitch(tile.switchID .. suffix)
+		if switch and switch.state ~= state then
+			_Log.write(string.format("At %s: Switch cannot be thrown!", tile:getLocation()), Severity.DEBUG)
+			return false
+		end
+	end
+	return true
+end
+
 ---Returns whether this Pathfinder can enter the specified tile.
 ---@private
 ---@param tile Tile The tile to be entered.
 ---@param prevTile Tile? The previous tile that this tile is entered from.
+---@param relaxed boolean? Whether the tile is under the substitute signal lit by hand, so that it may be occupied, or a forced switch,
+---see `:setSubstitute()`.
 ---@return boolean
-function Pathfinder:canEnterTile(tile, prevTile)
+function Pathfinder:canEnterTile(tile, prevTile, relaxed)
 	if tile:isEmpty() then
 		-- We've reached a desert.
 		_Log.write(string.format("At %s: Empty tile!", tile:getLocation()), Severity.DEBUG)
 		return false
 	end
 	if not self.ignoreOccupied then
-		if self.mode == PathMode.TRAIN and tile:isTrackClear() == false then
+		if relaxed then
+			-- Under the substitute signal lit by hand, only a reserved track is kept off, see `:setSubstitute()`.
+			if tile:isTrackReserved() then
+				_Log.write(string.format("At %s: Track reserved!", tile:getLocation()), Severity.DEBUG)
+				return false
+			end
+		elseif self.mode == PathMode.TRAIN and tile:isTrackClear() == false then
 			-- The track is for sure occupied when in train mode.
 			_Log.write(string.format("At %s: Track occupied!", tile:getLocation()), Severity.DEBUG)
 			return false
@@ -296,7 +343,7 @@ function Pathfinder:canEnterTile(tile, prevTile)
 		end
 		-- A forced switch ("rozprucie") cannot be passed until it is unforced. Like the occupancy, this is temporary,
 		-- so it is checked only when dispatching, and not when planning or indexing (which ignore the occupancy).
-		if tile:isSwitchForced() then
+		if tile:isSwitchForced() and not relaxed then
 			_Log.write(string.format("At %s: Switch forced!", tile:getLocation()), Severity.DEBUG)
 			return false
 		end
@@ -419,6 +466,8 @@ function Pathfinder:getItineraries(path)
 		if boundary and i < #path then
 			local itinerary = Itinerary()
 			itinerary.holder = self.holder
+			-- The first itinerary of a route for the substitute signal lit by hand shows it, see `:setSubstitute()`.
+			itinerary.substitute = self.substitute and #itineraries == 0
 			table.insert(itineraries, itinerary)
 			itinerarySemaphoreNoW24 = node.tile.semaphoreNoW24
 		end
@@ -456,7 +505,7 @@ function Pathfinder:getItineraries(path)
 		if boundary then
 			itinerary:setSemaphore(assert(node.tile.semaphoreID, "Missing semaphore on starting tile!"), node.tile)
 			if self.mode == PathMode.TRAIN then
-				itinerary:setSpeed(node.tile.semaphoreAllowTrain and math.huge or Speed.SZ)
+				itinerary:setSpeed((node.tile.semaphoreAllowTrain and not itinerary.substitute) and math.huge or Speed.SZ)
 			elseif self.mode == PathMode.SHUNT then
 				itinerary:setSpeed(Speed.MS2)
 			end

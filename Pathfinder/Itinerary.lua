@@ -57,6 +57,10 @@ function Itinerary:new()
 	---the tracks held for others are kept off (see `:getProblems()`).
 	---@type string?
 	self.holder = nil
+	---Whether this itinerary is for the substitute signal (Sz) the dispatcher lights by hand (see `Pathfinder:setSubstitute()`): it is set
+	---over occupied tracks, forced switches and the line track behind it whatever its state, but not over a reserved track or one held
+	---for others, nor does it throw a switch which cannot be thrown (see `:getProblems()`).
+	self.substitute = false
 end
 
 ---Adds a track to this itinerary. Duplicates are ignored, but their tiles are kept.
@@ -134,13 +138,14 @@ end
 ---the route is for shunting, Ms2),
 ---a forced switch ("rozprucie"), a switch which would have to be thrown while its track is not clear or is held for the way past
 ---a substitute signal (see `TrackHoldReason.SUBSTITUTE`), and the semaphore if it does not
----show a stop signal. The tracks are checked in the order of the path, and the switches in the order of their IDs, so that the same
+---show a stop signal. An itinerary for the substitute signal lit by hand (see `.substitute`) does not mind the line track behind it,
+---the occupied tracks, nor a forced switch which lies as it should. The tracks are checked in the order of the path, and the switches in the order of their IDs, so that the same
 ---problems are found each time.
 ---@return ItineraryProblem[]
 function Itinerary:getProblems()
 	---@type ItineraryProblem[]
 	local problems = {}
-	local lineProblem = self:getLineProblem()
+	local lineProblem = not self.substitute and self:getLineProblem()
 	if lineProblem then
 		table.insert(problems, lineProblem)
 	end
@@ -156,7 +161,7 @@ function Itinerary:getProblems()
 		elseif self:isHeldForOthers(trackID) then
 			local hold = assert(_Obj:getTrackHold(trackID))
 			table.insert(problems, {text = Message("itinerary.held", {track = trackID, holder = TrackHold.describe(hold)}), tiles = tiles})
-		elseif track.occupied and self.speed ~= Speed.MS2 then
+		elseif track.occupied and self.speed ~= Speed.MS2 and not self.substitute then
 			local train = _Obj:getTrackTrain(track)
 			local text = train and Message("itinerary.occupiedBy", {track = trackID, train = train}) or Message("itinerary.occupied", {track = trackID})
 			table.insert(problems, {text = text, tiles = tiles})
@@ -171,7 +176,7 @@ function Itinerary:getProblems()
 		local tiles = {self.switchTiles[switchID]}
 		local track = trackID and _Obj:assertGetTrack(trackID)
 		-- A forced switch ("rozprucie") is out of service until it is unforced, so no signal may lead over it.
-		if switch.forced then
+		if switch.forced and not (self.substitute and switch.state == self.switches[switchID]) then
 			table.insert(problems, {text = Message("itinerary.switchForced", {switch = switchID}), tiles = tiles})
 		elseif track and (not track:isClear() or Itinerary.isSubstituteHeld(trackID)) and switch.state ~= self.switches[switchID] then
 			table.insert(problems, {text = Message("itinerary.switchTrackNotClear", {switch = switchID, track = trackID}), tiles = tiles})
@@ -263,7 +268,13 @@ function Itinerary:dispatch()
 	end
 	-- Dispatch the semaphore.
 	semaphore:setW24(self.w24)
-	semaphore:setW26(self.w26)
+	-- The substitute signal shows no W26 sign, as it sets no route (see `SubstituteWays`).
+	-- (Not `and`/`or`: `false` is the sign of the long-distance tracks.)
+	if self.speed == Speed.SZ then
+		semaphore:setW26(nil)
+	else
+		semaphore:setW26(self.w26)
+	end
 	semaphore:setSpeed(self.speed, _ResolveSemaphore(self.next))
 end
 
