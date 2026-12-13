@@ -19,8 +19,10 @@ local Utils = require("lua.core.utils")
 ---"tasks": [{"start": "09:45", "from": "Rem_It12", "to": "Rem_It102", "cars": "t"}, ...]}`. The tasks are done one after another, from the first
 ---one, each taking the cars from a track to another (see `ShuntingTask` and `ShuntingProgram` of the server); the start of a task, given as
 ---the start of a timetable, is the earliest one, and `"cars"` is `"t"` for freight cars (the default) or `"o"` for passenger ones. A task may take
----only `"count"` cars, the ones nearest to the locomotive coming to them, and `"couple": false` leaves the cars brought next to the ones standing
----on the target track without coupling them (they are coupled by default). A task may be tied to a train instead of a start: `{"train": "TME1",
+---only `"count"` cars, the ones nearest to the locomotive coming to them, or `"fill"` for as many as fit on the target track, and `"couple": false`
+---leaves the cars brought next to the ones standing on the target track without coupling them (they are coupled by default). `"pieces": true`
+---lets the cars be taken in several pieces, when they do not fit on a head track with the locomotive, but the target track can only be reached
+---through one (see `ShuntingTask` of the server). A task may be tied to a train instead of a start: `{"train": "TME1",
 ---"at": "arrival", "minutes": 10, "to": ..., "trainLocomotive": "stays"}` takes the cars from the track of the train, the given minutes after it
 ---has stopped at the station, and `{"train": "TMS1", "at": "departure", "minutes": 20, "from": ...}` brings the cars to its track and couples them
 ---to it, from the given minutes before its planned departure, the train waiting for it (see `TimetableFile.isTrainTask()`). Several tasks after
@@ -37,6 +39,8 @@ TimetableFile.PARKING_DEFAULT = 30
 
 ---The kinds of the cars of a task of a shunting program: freight (`"t"`) or passenger (`"o"`), with whether they are passenger cars.
 TimetableFile.SHUNTING_CARS = {t = false, o = true}
+---The number of the cars of a task of a shunting program which takes as many of them as fit on the target track (`"count"`).
+TimetableFile.SHUNTING_FILL = "fill"
 
 ---What the locomotive of the train of a task after its arrival does: stays on the track of the train, the shunting locomotive taking all
 ---the vehicles but it (`"stays"`, the default), or leaves the track, the task waiting until only the cars stand there (`"leaves"`).
@@ -588,8 +592,11 @@ function TimetableFile.checkShunting(programs, getShuntingSchematic, problems, t
 			if task.cars ~= nil and TimetableFile.SHUNTING_CARS[task.cars] == nil then
 				taskProblem(Message("shunting.program.badCars"))
 			end
-			if task.count ~= nil and (type(task.count) ~= "number" or task.count < 1 or task.count % 1 ~= 0) then
+			if task.count ~= nil and task.count ~= TimetableFile.SHUNTING_FILL and (type(task.count) ~= "number" or task.count < 1 or task.count % 1 ~= 0) then
 				taskProblem(Message("shunting.program.badCount"))
+			end
+			if task.pieces ~= nil and type(task.pieces) ~= "boolean" then
+				taskProblem(Message("shunting.program.badPieces"))
 			end
 			if task.couple ~= nil and type(task.couple) ~= "boolean" then
 				taskProblem(Message("shunting.program.badCouple"))
@@ -779,7 +786,7 @@ local STATION_KEYS = {"name", "track", "km", "speed", "tracks", "travelTime", "s
 local CIRCULATION_KEYS = {"id", "disabled", "carrier", "parking", "start", "timetables"}
 local START_KEYS = {"track", "sceneryEnd", "trainset"}
 local SHUNTING_KEYS = {"id", "locomotive", "home", "tasks"}
-local SHUNTING_TASK_KEYS = {"start", "train", "at", "minutes", "trainLocomotive", "from", "to", "cars", "count", "couple"}
+local SHUNTING_TASK_KEYS = {"start", "train", "at", "minutes", "trainLocomotive", "from", "to", "cars", "count", "couple", "pieces"}
 
 ---Returns the given value as JSON, the keys of an object in the given order and then the other ones in alphabetical order, so that the file
 ---written changes only where its data has changed.

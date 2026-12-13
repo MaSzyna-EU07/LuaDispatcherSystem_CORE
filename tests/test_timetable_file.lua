@@ -288,4 +288,17 @@ T.test("the JSON of a shunting program has its keys in a fixed order, so that a 
 	assert(TimetableFile.encodeShuntingProgram(b) ~= json)
 end)
 
+T.test("a task of a shunting program takes as many cars as fit, and may take them in pieces", function()
+	local function problems(task)
+		local list = {}
+		TimetableFile.checkShunting({{id = "P", locomotive = "L", home = "H", tasks = {task}}}, nil, list)
+		return list
+	end
+	assert(#problems({start = "09:00", from = "A", to = "B", count = "fill", pieces = true}) == 0)
+	assert(#problems({start = "09:00", from = "A", to = "B", count = "all"}) == 1)
+	assert(#problems({start = "09:00", from = "A", to = "B", pieces = "yes"}) == 1)
+	local json = TimetableFile.encodeShuntingProgram({id = "P", tasks = {{pieces = true, couple = false, count = "fill", start = "09:00"}}})
+	assert(json:find('"count": "fill".*"couple": false.*"pieces": true'), json)
+end)
+
 T.finish()
