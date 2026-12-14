@@ -221,6 +221,22 @@ function TrainWays.getMapPath(timetable, schematic, exitIn, start, log, before)
 	return schematicPath, nil, preferred, schematicSkipped
 end
 
+---Returns the way of the given train past the given exit, from the schematic behind it, see `TrainWays.getMapPath()`, e.g. while the train
+---is still on the schematic of the exit. The stations of that schematic, first on its way, are behind the exit, as the ones the train
+---has not got to yet, or has gone through without stopping, so the way does not lead through them, and does not leave them out either.
+---Returns `nil` if the exit leads nowhere or there is no way from there, and the other values as `TrainWays.getMapPath()` does.
+---@param timetable Timetable The timetable of the train.
+---@param exitTile Tile The exit.
+---@return MapPath?, Tile?, Tile?, MapWaypoint[]
+function TrainWays.getMapPathPast(timetable, exitTile)
+	local destination = exitTile:getWarpDestination()
+	if not destination then
+		return nil, nil, nil, {}
+	end
+	local before = exitTile.schematic and {[exitTile.schematic] = true} or nil
+	return TrainWays.getMapPath(timetable, destination.schematic, destination.warpID, nil, nil, before)
+end
+
 ---Returns the stations of the given timetable where its train changes its direction on its way through the map (see `TrainWays.getMapPath()`),
 ---as the indices of the stations, from its first station on the map: the last station of each waypoint the way leads back from, where the train
 ---stops (see `MapWaypoint.lastStop`). A direction change where the train does not stop, as a stopgap, is not one of them.
@@ -263,8 +279,7 @@ function TrainWays.leadsOnFrom(timetable, position)
 		local target = TrainWays.getTarget(timetable)
 		return target ~= nil and target.schematic == schematic and Utils.iTableGetValueIndex(target.exits or {}, exit) ~= nil
 	end
-	local destination = exitTile and exitTile:getWarpDestination()
-	return destination ~= nil and TrainWays.getMapPath(timetable, destination.schematic, destination.warpID) ~= nil
+	return exitTile ~= nil and TrainWays.getMapPathPast(timetable, exitTile) ~= nil
 end
 
 ---Returns the number of semaphores on the way through the given node of a map path, or `nil` if it is not known,
@@ -306,12 +321,11 @@ local function followTo(timetable, position, schematic)
 	end
 	local semaphores, exit = start.index:countSemaphoresToExit(position.tile, position.dir)
 	local exitTile = exit and start.index:getExit(exit)
-	local destination = exitTile and exitTile:getWarpDestination()
-	if not semaphores or not destination then
+	if not semaphores or not exitTile or not exitTile:getWarpDestination() then
 		return nil
 	end
 	local km = semaphores * start.index:getExitSectionLength(assert(exit))
-	local path = TrainWays.getMapPath(timetable, destination.schematic, destination.warpID)
+	local path = TrainWays.getMapPathPast(timetable, exitTile)
 	if not path then
 		return nil
 	end

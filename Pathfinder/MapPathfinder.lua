@@ -354,8 +354,10 @@ function MapPathfinder:findPath()
 	for i, node in ipairs(path) do
 		_Log.write(string.format("  - %s%s%s%s", node.exitIn and ("[" .. node.exitIn .. "] => ") or "", node.schematic.shortcut, node.exitOut and (" => [" .. node.exitOut .. "]") or "", node.reverses and ", changing the direction" or ""), Severity.SUCCESS)
 	end
+	-- Only for the debugging: a way from an exit leaves out the stations behind it, e.g. while the train is still a few stations away.
+	-- The callers tell the stations really left out, e.g. the plan of a dispatcher (see `DispatcherTrain:getExitTile()`).
 	for i, waypoint in ipairs(self.skipped) do
-		_Log.write(string.format("  The way does not lead through %s", table.concat(waypoint.names, ", ")), Severity.WARNING)
+		_Log.write(string.format("  The way does not lead through %s", table.concat(waypoint.names, ", ")), Severity.DEBUG)
 	end
 	return path
 end

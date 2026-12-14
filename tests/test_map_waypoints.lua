@@ -206,6 +206,19 @@ T.test("a train planned far ahead, through the schematics it goes through before
 	assert(route(path) == "C" and #skipped == 0, route(path))
 end)
 
+T.test("the way past an exit does not lead through the stations of the schematic of that exit, nor leave them out", function()
+	map()
+	-- The train goes through B without stopping, its passing not marked yet: the way past the exit E of B goes on to C.
+	local t = timetable("A", "B!", "C")
+	t:setCurrentStation(2)
+	local path, _, _, skipped = TrainWays.getMapPathPast(t, assert(schematics.B.index:getExit("E")))
+	assert(route(path) == "LC C" and #skipped == 0, route(path))
+	-- Not past A, with B ahead.
+	t = timetable("A", "B", "C")
+	path, _, _, skipped = TrainWays.getMapPathPast(t, assert(schematics.A.index:getExit("E2")))
+	assert(route(path) == "LB B LC C" and #skipped == 0, route(path))
+end)
+
 T.test("a train ends on its schematic only once it has no stations to go through elsewhere", function()
 	map()
 	local t = timetable("A", "B", "A")
