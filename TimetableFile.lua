@@ -375,6 +375,27 @@ function TimetableFile.checkTimetable(number, data, stations)
 	return problems
 end
 
+---Returns the stations of the map which the train of the given timetable passes between two stops of its timetable, but which its timetable
+---does not have (see `MapIndex:findMissingStation()`), each as a message. Only the stations on the map are told: a timetable has the whole
+---way of its train, also its stations beyond the scenery, which are not on the map, e.g. for the passenger information at the stations.
+---@param number string The number of the timetable.
+---@param data table The timetable data.
+---@param mapIndex MapIndex The index of the map.
+---@return Message[]
+function TimetableFile.findMissingStations(number, data, mapIndex)
+	local problems = {}
+	local list = Utils.asTable(data.stations)
+	for i = 2, #list do
+		local from, to = list[i - 1].name, list[i].name
+		local before = list[i - 2] and list[i - 2].name
+		local missing = type(from) == "string" and type(to) == "string" and mapIndex:findMissingStation(from, to, before) or nil
+		if missing then
+			table.insert(problems, Message("timetables.missingStation", {train = number, from = from, to = to, station = missing}))
+		end
+	end
+	return problems
+end
+
 ---Returns whether the given value is a number of cars: a whole number greater than 0.
 ---@param value any The value.
 ---@return boolean
@@ -470,14 +491,14 @@ function TimetableFile.getShuntingTracks(station)
 	return tracks
 end
 
----@alias TimetableFileCheckOptions {stations: table<string, table<string, true>>?, checkTimetable: (fun(number: string, data: table): Message?)?, checkStart: (fun(start: table, problem: fun(message: Message)))?, getShuntingSchematic: (fun(trackID: string): any)?, getStationForTrack: (fun(trackID: string): string?)?}
+---@alias TimetableFileCheckOptions {stations: table<string, table<string, true>>?, mapIndex: MapIndex?, checkTimetable: (fun(number: string, data: table): Message?)?, checkStart: (fun(start: table, problem: fun(message: Message)))?, getShuntingSchematic: (fun(trackID: string): any)?, getStationForTrack: (fun(trackID: string): string?)?}
 
 ---Returns what is wrong with the given data of the file, as far as it can be told without the map: each timetable (see `TimetableFile.checkTimetable()`),
 ---and each circulation which is not disabled: a unique ID, timetables of the file which are in no other circulation, each starting at the station where the one before it ends,
 ---and a start: a track or an end of the scenery, the latter with a trainset, which has
 ---the shape of a trainset, and the shunting programs (see `TimetableFile.checkShunting()`). The server checks more on the map, through the options:
----`checkTimetable` for a timetable with its stations, `checkStart` for the start of each circulation, and `getShuntingSchematic` for the tracks
----of the shunting.
+---`mapIndex` for the stations of the map a timetable leaves out (see `TimetableFile.findMissingStations()`), `checkTimetable` for a timetable
+---with its stations, `checkStart` for the start of each circulation, and `getShuntingSchematic` for the tracks of the shunting.
 ---@param data table The data of the file.
 ---@param options TimetableFileCheckOptions? The stations of the project with their tracks, if known, and the checks of the map.
 ---@return Message[]
@@ -499,6 +520,11 @@ function TimetableFile.check(data, options)
 		local mapProblem = #timetableProblems == 0 and options.checkTimetable and options.checkTimetable(number, timetables[number])
 		if mapProblem then
 			table.insert(problems, mapProblem)
+		end
+		if #timetableProblems == 0 and options.mapIndex then
+			for j, problem in ipairs(TimetableFile.findMissingStations(number, timetables[number], options.mapIndex)) do
+				table.insert(problems, problem)
+			end
 		end
 		if #timetableProblems == 0 and options.getShuntingSchematic then
 			for j, station in ipairs(timetables[number].stations) do

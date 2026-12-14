@@ -101,6 +101,26 @@ T.test("the file is checked without the map: the timetables, the circulations an
 	assert(table.concat(checked, ",") == "R1,T")
 end)
 
+T.test("a station of the map passed between two stops is told, and the stations beyond the scenery, not on the map, never are", function()
+	-- On the map: A, B and C, in this order; X and Y are beyond the ends of the scenery.
+	local order = {A = 1, B = 2, C = 3}
+	local mapIndex = {findMissingStation = function(_, from, to)
+		if not (order[from] and order[to]) then
+			return nil
+		end
+		return math.abs(order[from] - order[to]) == 2 and "B" or nil
+	end}
+	local data = {start = "10:00", stations = {{name = "X"}, {name = "A"}, {name = "C"}, {name = "Y"}}}
+	local problems = TimetableFile.findMissingStations("R1", data, mapIndex)
+	assert(#problems == 1 and tostring(problems[1]):find("between A and C the train passes the station B", 1, true), texts(problems))
+	data.stations = {{name = "X"}, {name = "A"}, {name = "B"}, {name = "C"}, {name = "Y"}}
+	assert(#TimetableFile.findMissingStations("R1", data, mapIndex) == 0)
+	-- The check of the file tells it with the index of the map.
+	local file = {version = 1, timetables = {R1 = {start = "10:00", stations = {{name = "X"}, {name = "A"}, {name = "C"}}}}}
+	assert(texts(TimetableFile.check(file, {mapIndex = mapIndex})):find("station B", 1, true))
+	assert(#TimetableFile.check(file) == 0, "not without the map")
+end)
+
 T.test("a trainset is described by the number of its vehicles and the one with the driver, or the first one", function()
 	local ep = "trainset rozklad t1 -0.1 -0.1 node -1 0 b10_1 dynamic pkp\\14xa b10_1 141a 0 passenger 115 0 enddynamic node -1 0 EP07-1036 dynamic pkp\\ep07 4E 4E-EP 0 reardriver 0 0 enddynamic endtrainset"
 	local description = TimetableFile.describeTrainset(ep)
