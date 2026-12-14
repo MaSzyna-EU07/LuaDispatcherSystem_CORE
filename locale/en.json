@@ -145,6 +145,7 @@
 	"runAround.started": "started, going through {first} and {second}",
 	"runAround.stopped": "Run-around of {train} on {track} stopped",
 	"schematic.noCircuits": "{schematic}: no isolated circuit of the scenery for {tracks}: the trains on them are not seen, and the routes through them are not released",
+	"schematic.noProceedEvents": "{schematic}: semaphores {semaphores} cannot show any signal to go on, as the scenery has no events for it: the trains stop in front of them",
 	"schematic.reloaded": "{schematic}: Schematic reloaded!",
 	"shunting.allTooLong": "the cars with the locomotive ({length} m) will not fit on {track}: {free} m free",
 	"shunting.cannotSend": "stopped, as `{command}` cannot be sent: {problem}",

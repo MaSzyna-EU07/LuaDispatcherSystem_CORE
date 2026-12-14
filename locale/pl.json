@@ -145,6 +145,7 @@
 	"runAround.started": "rozpoczęty, przez {first} i {second}",
 	"runAround.stopped": "Przerwano oblot pociągu {train} na {track}",
 	"schematic.noCircuits": "{schematic}: w scenerii nie ma odcinka izolowanego dla {tracks}: pociągi na nich nie są widoczne, a przebiegi przez nie się nie zwalniają",
+	"schematic.noProceedEvents": "{schematic}: semafory {semaphores} nie mogą wyświetlić żadnego sygnału zezwalającego, bo w scenerii nie ma dla niego zdarzeń: pociągi przed nimi stają",
 	"schematic.reloaded": "{schematic}: schemat wczytany ponownie",
 	"shunting.allTooLong": "wagony z lokomotywą ({length} m) nie zmieszczą się na {track}: wolne {free} m",
 	"shunting.cannotSend": "przerwane, bo nie można wysłać `{command}`: {problem}",

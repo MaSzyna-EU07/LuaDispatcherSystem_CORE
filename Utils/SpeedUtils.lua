@@ -1,3 +1,4 @@
+local Speed = require("lua.core.Enums.Speed")
 local Utils = require("lua.core.utils")
 
 ---Helpers for the speeds of the signals, see `Speed`, and the images the semaphores show for them.
@@ -74,6 +75,51 @@ function SpeedUtils.getSignalImage(speed, nextSpeed, shape)
 	local first = SpeedUtils.getPastValue(shape and shapeSignalImages or signalImages, speed)
 	if type(first) == "string" then return first end
 	return (nextSpeed and not SpeedUtils.isSignalCode(nextSpeed)) and SpeedUtils.getPastValue(first, nextSpeed) or (first[nextSpeed] or first[0])
+end
+
+---The lists of `SpeedUtils.getProceedImages()`, made once, keyed by `"shunting"`, `"light"` and `"shape"`.
+---@type table<string, string[]>
+local proceedImages = {}
+
+---Returns the names of the images which let a train or a shunting move go past a semaphore of the given kind (see `SpeedUtils.getSignalImage()`),
+---in alphabetical order: a shunting signal (Tm) shows only Ms2, a light or a shape semaphore any of its images but the stop signals and
+---the dimmed one, Ms2 and Sz included. The events of the scenery for a semaphore are named after them, e.g. `wwo_tm21_ms2`: a semaphore without
+---any of them cannot let a train go, e.g. as its ID is wrong. The same list is returned each time: it must not be changed.
+---@param shunting boolean Whether the semaphore is a shunting signal (`SemaphoreType.TM`).
+---@param shape boolean? Whether it is a shape semaphore.
+---@return string[]
+function SpeedUtils.getProceedImages(shunting, shape)
+	local kind = shunting and "shunting" or shape and "shape" or "light"
+	if proceedImages[kind] then
+		return proceedImages[kind]
+	end
+	local names = {}
+	local function collect(value)
+		if type(value) == "string" then
+			names[value] = true
+		else
+			for k, v in pairs(value) do
+				collect(v)
+			end
+		end
+	end
+	if shunting then
+		names.ms2 = true
+	else
+		for speed, value in pairs(shape and shapeSignalImages or signalImages) do
+			-- Not the stop signals, nor the dimmed semaphore.
+			if speed ~= Speed.DIM and speed ~= Speed.STOP and speed ~= Speed.MS1 and speed ~= Speed.S1A then
+				collect(value)
+			end
+		end
+	end
+	local list = {}
+	for name, _ in pairs(names) do
+		table.insert(list, name)
+	end
+	table.sort(list)
+	proceedImages[kind] = list
+	return list
 end
 
 local signalImagesRepeater = {[0]="sp1",[math.huge]="sp2",[40]="sp4",[100]="sp3"}
