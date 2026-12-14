@@ -66,6 +66,8 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---Since protocol 5.28, the tracks a locomotive running around its train goes to are held for it (`TrackHoldReason.RUN_AROUND`).
 ---Since protocol 5.29, a train can shunt with its own locomotive at its stop (`TrainWaitReason.TRAIN_SHUNTING`), and the client can skip
 ---that shunting (the command `mpx`).
+---Since protocol 5.30, whether a vehicle stands is written when it changes (`SIM_VEHICLE_STANDING`): the server tells the drivers of the trains
+---to change the cab or to uncouple the locomotive only once they stand, and gives them no mark `@` of a station in the timetables any longer.
 ---
 ---The client sends text commands to the server, such as `s MMz_A 1 :MMz_X`: the command name and its parameters,
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
@@ -80,7 +82,7 @@ Protocol.HEADER = {0x70, 0xA0, 0xE0, 0x07}
 ---The version of the protocol written by this code: major, minor, and two more bytes which are only shown.
 ---A reader can read the files of the same major version and of the same or older minor version (see `Protocol.canRead()`).
 ---Bump the minor version when the meaning of a message changes or a message is added.
-Protocol.VERSION = {5, 29, 0, 0xFF}
+Protocol.VERSION = {5, 30, 0, 0xFF}
 
 ---The opcodes of the messages.
 ---@enum ProtocolOp
@@ -133,6 +135,7 @@ Protocol.Op = {
 	SPAWN_TRAINSET = 0x53,
 	WRITE_SIM_FILE = 0x54,
 	SEND_VEHICLE_TIMETABLE = 0x55,
+	SIM_VEHICLE_STANDING = 0x56,
 	INIT_SCHEMATIC = 0xF0,
 	INIT_TRACK = 0xF2,
 	INIT_SWITCH = 0xF3,
