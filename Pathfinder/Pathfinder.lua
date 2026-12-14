@@ -458,9 +458,16 @@ function Pathfinder:getItineraries(path)
 	-- Iterate through all tiles.
 	for i, node in ipairs(path) do
 		local boundary = node.dir2 ~= nil and self:isBoundary(node.tile, node.dir2)
-		-- If we are at the end of an itinerary, the previous itinerary gets its next semaphore assigned.
+		-- If we are at the end of an itinerary, the previous itinerary gets its next semaphore assigned: the semaphore on the last tile
+		-- only if it faces the train. A shunting move also ends in front of the back of a semaphore which does not let it on
+		-- (see `:extendPath()`): it stops there, and that semaphore leads the other way, e.g. an entrance one, whose previous one is on the line.
 		if (boundary or i == #path) and i > 1 then
-			itineraries[#itineraries]:setNext(not node.tile.semaphoreOwnShield and node.tile.semaphoreID or Pathfinder.getSpeedAtEnd(node.tile))
+			local facing = boundary or (node.dir1 ~= nil and node.tile:isSemaphore() and node.tile:getSemaphoreDirection() == DirUtils.invertDir(node.dir1))
+			if node.tile:isSemaphore() and not facing then
+				itineraries[#itineraries]:setNext(0)
+			else
+				itineraries[#itineraries]:setNext(not node.tile.semaphoreOwnShield and node.tile.semaphoreID or Pathfinder.getSpeedAtEnd(node.tile))
+			end
 		end
 		-- Make a new itinerary if we have crossed an itinerary boundary (a semaphore).
 		if boundary and i < #path then
