@@ -122,13 +122,11 @@ function TimetableFile.readReturn(data)
 end
 
 ---Returns a copy of the given timetable data, with its stations copied too, so that they can be changed: with the first station on the given track,
----where the train stands, if it is known, and with the run-around there as given. E.g. the data of a way back of a way back (see `mirror()`),
----or of the next timetable of a circulation.
+---where the train stands, if it is known. E.g. the data of a way back of a way back (see `mirror()`), or of the next timetable of a circulation.
 ---@param data table The timetable data, as for the command `ttd`.
 ---@param track string? The station track the train stands on at its first station, or `nil` to keep the one of the data.
----@param runAround boolean Whether the locomotive runs around the train at the first station (see `RunAround` of the server).
 ---@return table
-function TimetableFile.copyData(data, track, runAround)
+function TimetableFile.copyData(data, track)
 	local copy = {}
 	for key, value in pairs(data) do
 		copy[key] = value
@@ -142,7 +140,6 @@ function TimetableFile.copyData(data, track, runAround)
 		copy.stations[i] = stationCopy
 	end
 	copy.stations[1].track = track or copy.stations[1].track
-	copy.stations[1].runAround = runAround or nil
 	return copy
 end
 
@@ -190,12 +187,11 @@ end
 ---@param data table The timetable data, as for the command `ttd`.
 ---@param timetableID string The timetable ID of the train now, the number of the return of its return.
 ---@param track string? The station track the train stands on at its final station.
----@param runAround boolean Whether the locomotive runs around the train at the first station (see `RunAround` of the server).
 ---@return table
-function TimetableFile.mirror(data, timetableID, track, runAround)
+function TimetableFile.mirror(data, timetableID, track)
 	local original = type(data["return"]) == "table" and data["return"].original
 	if original then
-		return TimetableFile.copyData(original, track, runAround)
+		return TimetableFile.copyData(original, track)
 	end
 	local stations = data.stations
 	local n = #stations
@@ -229,7 +225,6 @@ function TimetableFile.mirror(data, timetableID, track, runAround)
 		table.insert(mirrored, station)
 	end
 	mirrored[1].track = track
-	mirrored[1].runAround = runAround or nil
 	mirrored[n].track = stations[1].track
 	local turnaround = TimetableFile.readReturn(data)
 	return {category = data.category, name = data.name, line = data.line, stations = mirrored, ["return"] = {turnaround = turnaround, number = timetableID, original = data}}
@@ -891,7 +886,7 @@ end
 ---The keys of a timetable and of a station of it in the order they are written, see `TimetableFile.encode()`. The other keys come after them,
 ---in alphabetical order.
 local TIMETABLE_KEYS = {"start", "category", "name", "line", "return", "stations"}
-local STATION_KEYS = {"name", "track", "km", "speed", "tracks", "travelTime", "stopTime", "runAround", "shunting"}
+local STATION_KEYS = {"name", "track", "km", "speed", "tracks", "travelTime", "stopTime", "shunting"}
 local STATION_SHUNTING_KEYS = {"drop", "pickup", "leave", "count", "to", "couple"}
 local CIRCULATION_KEYS = {"id", "disabled", "carrier", "parking", "start", "timetables"}
 local START_KEYS = {"track", "sceneryEnd", "trainset"}

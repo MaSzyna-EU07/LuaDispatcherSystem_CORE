@@ -131,7 +131,7 @@ T.test("the number of a return is the other one of its pair, and the way back ha
 		{name = "M", travelTime = 9, stopTime = 2, km = 5},
 		{name = "B", track = "2", travelTime = 7, km = 10},
 	}}
-	local back = TimetableFile.mirror(data, "R1", "4", false)
+	local back = TimetableFile.mirror(data, "R1", "4")
 	assert(back.stations[1].name == "B" and back.stations[1].track == "4" and back.stations[3].name == "A" and back.stations[3].track == "1")
 	assert(back.stations[2].travelTime == 7 and back.stations[2].stopTime == 2 and back.stations[3].travelTime == 9 and back.category == "ROJ")
 	assert(TimetableFile.readReturn({["return"] = {turnaround = 15, number = "R5"}}) == 15 and select(2, TimetableFile.readReturn({["return"] = {number = "R5"}})) == "R5")
