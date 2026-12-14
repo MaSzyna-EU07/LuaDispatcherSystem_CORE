@@ -13,6 +13,9 @@ local DirUtils = require("lua.core.Utils.DirUtils")
 ---@field tracks table<string, Tile>
 ---The platform of each station track which has one, by the number of the track.
 ---@field platforms table<string, string>
+---The names of the models of the platform boards of each station track which has them (`Tile.stationBoards`), by the number of the track,
+---from all of its tiles.
+---@field boards table<string, string[]>
 ---All tiles of the name on this schematic.
 ---@field tiles Tile[]
 ---Whether any of those tiles has the number of a track of a station (`Tile.stationTrack`), also one without a track ID. The name is a station
@@ -220,7 +223,7 @@ function SchematicIndex:indexStation(tile)
 		return
 	end
 	---@type StationIndexData
-	local stationData = self.stations[tile.stationName] or {tracks = {}, platforms = {}, tiles = {}, hasStationTrack = false}
+	local stationData = self.stations[tile.stationName] or {tracks = {}, platforms = {}, boards = {}, tiles = {}, hasStationTrack = false}
 	table.insert(stationData.tiles, tile)
 	stationData.hasStationTrack = stationData.hasStationTrack or tile.stationTrack ~= nil
 	if tile.stationTrack and not tile.trackID then
@@ -230,6 +233,10 @@ function SchematicIndex:indexStation(tile)
 		stationData.tracks[tile.stationTrack] = tile
 		if tile.stationPlatform then
 			stationData.platforms[tile.stationTrack] = tile.stationPlatform
+		end
+		for i, model in ipairs(tile.stationBoards or {}) do
+			stationData.boards[tile.stationTrack] = stationData.boards[tile.stationTrack] or {}
+			table.insert(stationData.boards[tile.stationTrack], model)
 		end
 	end
 	self.stations[tile.stationName] = stationData

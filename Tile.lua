@@ -56,6 +56,8 @@ function Tile:new(schematic, x, y)
 	self.stationTrack = nil -- The track number for this track on its station. Should be used only for target tiles.
 	---@type string?
 	self.stationPlatform = nil -- The platform number for this track on its station. Should be used only for target tiles.
+	---@type string[]?
+	self.stationBoards = nil -- The names of the models of the scenery which are the platform boards of this track on its station (see `PlatformBoards` of the server).
 	---@type number?
 	self.trackLength = nil -- The usable length of this track in meters, between its semaphores or clearance points, if it is given (station tracks).
 	self.maxSpeed = math.huge -- The maximum speed for this Tile. Is `math.huge` if no limit is specified.
@@ -675,6 +677,7 @@ function Tile:serialize()
 		stationName = self.stationName,
 		stationTrack = self.stationTrack,
 		stationPlatform = self.stationPlatform,
+		stationBoards = self.stationBoards,
 		trackLength = self.trackLength,
 		maxSpeed = self.maxSpeed ~= math.huge and self.maxSpeed or nil,
 		maxSpeedPlus = self.maxSpeedPlus ~= math.huge and self.maxSpeedPlus or nil,
@@ -708,7 +711,8 @@ function Tile:serialize()
 	return t
 end
 
----Returns the given list of the stations behind an end of the scenery (see `Tile.sceneryEndStations`) as a list of names, without spaces around them,
+---Returns the given list of the stations behind an end of the scenery (see `Tile.sceneryEndStations`), or of the platform boards of a track
+---(see `Tile.stationBoards`), as a list of names, without spaces around them,
 ---or `nil` if there is none: also from a text with the names separated by commas, as a project edited by hand may have it.
 ---@param value any The value read from the project.
 ---@return string[]?
@@ -758,6 +762,7 @@ function Tile:deserialize(t)
 	self.stationName = t.stationName
 	self.stationTrack = t.stationTrack
 	self.stationPlatform = t.stationPlatform
+	self.stationBoards = Tile.readStationList(t.stationBoards)
 	self.trackLength = t.trackLength
 	self.maxSpeed = t.maxSpeed or math.huge
 	self.maxSpeedPlus = t.maxSpeedPlus or math.huge
