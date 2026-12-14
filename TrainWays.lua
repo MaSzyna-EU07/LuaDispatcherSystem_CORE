@@ -157,19 +157,26 @@ end
 ---from the timetable, if it is on that station, so that the caller can tell that another one is taken. Returns as the fourth value
 ---the stations the way leaves out (see `MapPathfinder:getSkippedWaypoints()`).
 ---A train whose way ends on the schematic it starts on, as it has no other stations to go through, has a way of that schematic only.
+---The stations on the schematics the train goes through before it enters that schematic, first on its way, are behind the exit it enters
+---through, so the way does not lead through them, and does not leave them out either.
 ---@param timetable Timetable The timetable of the train.
 ---@param schematic Schematic The schematic the train enters.
 ---@param exitIn string? The exit it enters that schematic through, or `nil` if it starts there, e.g. a train which turns around there.
 ---@param start MapPathStart? Where the train standing on that schematic starts from, if it is known.
 ---@param log boolean? Whether to write the work of the pathfinder to the log, see `MapPathfinder:examine()`.
+---@param before table<Schematic, true>? The schematics the train goes through before it enters that schematic, if known, e.g. while its routes
+---are set far ahead of it, see `TrainWays.getWaysThrough()`.
 ---@return MapPath?, Tile?, Tile?, MapWaypoint[]
-function TrainWays.getMapPath(timetable, schematic, exitIn, start, log)
+function TrainWays.getMapPath(timetable, schematic, exitIn, start, log, before)
 	local trainTarget = TrainWays.getTarget(timetable)
 	if not trainTarget then
 		return nil, nil, nil, {}
 	end
 	local target = trainTarget.schematic
 	local waypoints = TrainWays.getWaypoints(timetable)
+	while before and waypoints[1] and before[waypoints[1].schematic] do
+		table.remove(waypoints, 1)
+	end
 	---@param targetTile Tile?
 	---@return MapPath?, MapWaypoint[]
 	local function find(targetTile)
@@ -400,6 +407,30 @@ function TrainWays.getDistanceToEntrance(timetable, schematic, exitIn)
 	local before = schematic.index.semaphoresBeforeEntrance[exitIn]
 	local distance = before and getDistanceToExit(timetable, schematic, exitIn)
 	return distance and distance + before
+end
+
+---Returns the schematics the given train goes through before it enters the given schematic through the given exit, from the one its front
+---is on, e.g. while its routes are set far ahead of it, so that the dispatcher of that schematic plans it while it is a few stations away
+---(see `TrainWays.getMapPath()`). Returns `nil` if that is not known, e.g. as its front is on that schematic already.
+---@param timetable Timetable The timetable of the train.
+---@param schematic Schematic The schematic.
+---@param exitIn string The exit the train enters the schematic through.
+---@return table<Schematic, true>?
+function TrainWays.getSchematicsBefore(timetable, schematic, exitIn)
+	if timetable:isFinished() then
+		return nil
+	end
+	for i, position in ipairs(TrainWays.getPositions(timetable)) do
+		local _, _, path, index, schematics = followTo(timetable, position, schematic)
+		if path and path[index].exitIn == exitIn then
+			local before = {}
+			for j, other in ipairs(assert(schematics)) do
+				before[other] = true
+			end
+			return before
+		end
+	end
+	return nil
 end
 
 ---Returns whether the way of the given train, from where its front is now, leads into the given schematic through the given exit.

@@ -182,6 +182,30 @@ T.test("a station passed without being marked is left out, and the way goes on f
 	assert(route(path) == "LC C" and #skipped == 1 and skipped[1].names[1] == "B", route(path))
 end)
 
+T.test("a train planned far ahead, through the schematics it goes through before it gets there, does not leave out their stations", function()
+	map()
+	-- The train stands at A, its routes set on through LB, B and LC: C plans it from its exit W2, with B behind that exit.
+	local t = timetable("A", "B", "C")
+	local path, _, _, skipped = TrainWays.getMapPath(t, schematics.C, "W2")
+	assert(route(path) == "C" and #skipped == 1 and skipped[1].names[1] == "B", route(path))
+	local getTrainHead = _Obj.getTrainHead
+	local tile = {schematic = schematics.A}
+	_Obj.getTrainHead = function() return {track = "A1", tile = tile, dir = 3} end
+	schematics.A.index.countSemaphoresToExit = function() return 1, "E2" end
+	schematics.A.index.getExitSectionLength = function() return 1.3 end
+	local before = assert(TrainWays.getSchematicsBefore(t, schematics.C, "W2"))
+	local names = {}
+	for schematic, _ in pairs(before) do
+		table.insert(names, schematic.shortcut)
+	end
+	table.sort(names)
+	assert(table.concat(names, " ") == "A B LB LC", table.concat(names, " "))
+	assert(TrainWays.getSchematicsBefore(t, schematics.C, "W1") == nil, "not through the other exit")
+	path, _, _, skipped = TrainWays.getMapPath(t, schematics.C, "W2", nil, nil, before)
+	_Obj.getTrainHead = getTrainHead
+	assert(route(path) == "C" and #skipped == 0, route(path))
+end)
+
 T.test("a train ends on its schematic only once it has no stations to go through elsewhere", function()
 	map()
 	local t = timetable("A", "B", "A")
