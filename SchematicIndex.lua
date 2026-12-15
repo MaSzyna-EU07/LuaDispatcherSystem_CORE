@@ -71,9 +71,9 @@ end
 ---@param schematic Schematic The station schematic this Index is of.
 function SchematicIndex:new(schematic)
 	self.schematic = schematic
-	---The parking track flag and its carrier come from any tile of the track (see `Tile.parkingTrack`).
+	---The parking track flag and its carrier, and the locomotive track flag, come from any tile of the track (see `Tile.parkingTrack`, `Tile.locoTrack`).
 	---`semaphoreIDs` are the semaphores guarding the track, which stand at its ends facing away from it.
-	---@alias TrackIndexData {trainTarget: Tile?, shuntTarget: Tile?, semaphoreIDs: string[], stationID: string?, tiles: Tile[], length: number?, parking: boolean?, carrier: string?}
+	---@alias TrackIndexData {trainTarget: Tile?, shuntTarget: Tile?, semaphoreIDs: string[], stationID: string?, tiles: Tile[], length: number?, parking: boolean?, carrier: string?, loco: boolean?}
 	---@type table<string, TrackIndexData>
 	self.tracks = {}
 	---@type table<string, Tile>
@@ -157,6 +157,7 @@ function SchematicIndex:indexTrack(tile)
 	trackData.shuntTarget = tile.shuntTarget and tile or trackData.shuntTarget
 	trackData.parking = tile.parkingTrack or trackData.parking
 	trackData.carrier = tile.parkingCarrier or trackData.carrier
+	trackData.loco = tile.locoTrack or trackData.loco
 	trackData.stationID = tile.stationName or trackData.stationID
 end
 

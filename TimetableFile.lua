@@ -14,6 +14,13 @@ local Utils = require("lua.core.utils")
 ---and `"carrier"`: the carrier of its train, e.g. "KM", whose parking tracks it may use besides the ones of nobody. A circulation with
 ---`"disabled": true` stays in the file, but is as if it was not there: it is not checked, its train is not put on the tracks and gets no timetables
 ---(see `TimetableFile.isDisabled()`).
+---A circulation may be of a part of the trains only (`"part"`, see `TimetableFile.PARTS`): of a locomotive (`"locomotive"`) or of a group of cars
+---(`"cars"`), as the real circulations of the locomotives and of the cars are. A train is then made of the locomotive and the cars whose
+---circulations have its timetable, and where the next timetables of the two differ, the locomotive is changed (see `LocoChange` of the server):
+---it leaves the cars, which wait for the locomotive of their next timetable. A timetable may be in one circulation of the whole train, or in one
+---of a locomotive and one of cars; a timetable of the cars needs a locomotive, while one of a locomotive alone is the run of the locomotive
+---without cars. A circulation of a part starts on a track. A circulation of a locomotive and one of cars starting on the same track with the same
+---timetable start together, coupled, as one trainset, which only one of them may give (see `TimetableFile.findStartPartners()`).
 ---The file may also have `"shunting"`: the shunting programs, each of one shunting locomotive found by its vehicle name in the scenery (the case
 ---of its letters does not matter, as the simulator gives it in lower case), which stands on its home track and goes back there after each task: `{"id": "Rem-SM42", "locomotive": "SM42-550", "home": "Rem_It16",
 ---"tasks": [{"start": "09:45", "from": "Rem_It12", "to": "Rem_It102", "cars": "t"}, ...]}`. The tasks are done one after another, from the first
@@ -45,6 +52,22 @@ TimetableFile.SHUNTING_FILL = "fill"
 ---What the locomotive of the train of a task after its arrival does: stays on the track of the train, the shunting locomotive taking all
 ---the vehicles but it (`"stays"`, the default), or leaves the track, the task waiting until only the cars stand there (`"leaves"`).
 TimetableFile.SHUNTING_TRAIN_LOCOMOTIVE = {stays = true, leaves = true}
+
+---The parts of the trains a circulation may be of (`"part"`), see `TimetableFile`: a locomotive or a group of cars. A circulation without one
+---is of the whole train.
+TimetableFile.PARTS = {locomotive = true, cars = true}
+
+---Returns the part of the trains the given circulation is of (see `TimetableFile.PARTS`), or `nil` for the whole train, also for an unknown part,
+---which `TimetableFile.check()` tells.
+---@param circulation table The circulation.
+---@return "locomotive"|"cars"|nil
+function TimetableFile.getPart(circulation)
+	local part = type(circulation) == "table" and circulation.part or nil
+	if part == "locomotive" or part == "cars" then
+		return part
+	end
+	return nil
+end
 
 ---Returns whether the given circulation is disabled: it stays in the file, but is as if it was not there.
 ---@param circulation table The circulation.
@@ -494,8 +517,9 @@ end
 ---@alias TimetableFileCheckOptions {stations: table<string, table<string, true>>?, mapIndex: MapIndex?, checkTimetable: (fun(number: string, data: table): Message?)?, checkStart: (fun(start: table, problem: fun(message: Message)))?, getShuntingSchematic: (fun(trackID: string): any)?, getStationForTrack: (fun(trackID: string): string?)?}
 
 ---Returns what is wrong with the given data of the file, as far as it can be told without the map: each timetable (see `TimetableFile.checkTimetable()`),
----and each circulation which is not disabled: a unique ID, timetables of the file which are in no other circulation, each starting at the station where the one before it ends,
----and a start: a track or an end of the scenery, the latter with a trainset, which has
+---and each circulation which is not disabled: a unique ID, a known part (see `TimetableFile.PARTS`), timetables of the file which are in no other
+---circulation of the same part or of the whole train, each starting at the station where the one before it ends, a locomotive for each timetable of cars,
+---and a start: a track or an end of the scenery, the latter with a trainset and only for the whole train, which has
 ---the shape of a trainset, and the shunting programs (see `TimetableFile.checkShunting()`). The server checks more on the map, through the options:
 ---`mapIndex` for the stations of the map a timetable leaves out (see `TimetableFile.findMissingStations()`), `checkTimetable` for a timetable
 ---with its stations, `checkStart` for the start of each circulation, and `getShuntingSchematic` for the tracks of the shunting.
@@ -537,7 +561,10 @@ function TimetableFile.check(data, options)
 			end
 		end
 	end
-	local ids, used = {}, {}
+	-- The circulations each timetable is in, by their parts: `whole` for the whole train.
+	---@type table<string, {whole: string?, locomotive: string?, cars: string?}>
+	local used = {}
+	local ids, carsOf = {}, {}
 	for i, circulation in ipairs(TimetableFile.getEnabledCirculations(data)) do
 		local id = tostring(circulation.id)
 		local function problem(message)
@@ -547,17 +574,29 @@ function TimetableFile.check(data, options)
 			problem(Message("circulations.idTwice"))
 		end
 		ids[id] = true
+		local part = TimetableFile.getPart(circulation)
+		if circulation.part ~= nil and not part then
+			problem(Message("circulations.badPart", {part = tostring(circulation.part)}))
+		end
+		local key = part or "whole"
 		local numbers = Utils.asTable(circulation.timetables)
 		if #numbers == 0 then
 			problem(Message("circulations.noTimetables"))
 		end
 		for j, number in ipairs(numbers) do
+			local places = used[number] or {}
+			used[number] = places
+			-- A circulation of the whole train shares its timetables with none, one of a part with none of the same part.
+			local other = places.whole or places[key] or (key == "whole" and (places.locomotive or places.cars)) or nil
 			if not timetables[number] then
 				problem(Message("circulations.unknownTimetable", {train = number}))
-			elseif used[number] then
-				problem(Message("circulations.timetableTwice", {train = number, other = used[number]}))
+			elseif other then
+				problem(Message("circulations.timetableTwice", {train = number, other = other}))
 			end
-			used[number] = used[number] or id
+			places[key] = places[key] or id
+			if part == "cars" and not carsOf[number] then
+				carsOf[number] = problem
+			end
 		end
 		for j = 2, #numbers do
 			local previous, next = timetables[numbers[j - 1]], timetables[numbers[j]]
@@ -581,7 +620,9 @@ function TimetableFile.check(data, options)
 		if start.trainset ~= nil and (type(start.trainset) ~= "string" or not start.trainset:find("^%s*trainset") or not start.trainset:find("endtrainset%s*$")) then
 			problem(Message("circulations.badTrainset"))
 		end
-		if not start.track and not start.sceneryEnd then
+		if part and not start.track then
+			problem(Message("circulations.partStartTrack"))
+		elseif not start.track and not start.sceneryEnd then
 			problem(Message("circulations.noStart"))
 		else
 			if options.checkStart then
@@ -592,8 +633,40 @@ function TimetableFile.check(data, options)
 			end
 		end
 	end
+	for i, pair in ipairs(TimetableFile.findStartPartners(data)) do
+		if Utils.asTable(pair.locomotive.start).trainset and Utils.asTable(pair.cars.start).trainset then
+			table.insert(problems, Message("circulations.problem", {circulation = tostring(pair.cars.id),
+				problem = Message("circulations.twoTrainsetsTogether", {other = tostring(pair.locomotive.id)})}))
+		end
+	end
+	for i, number in ipairs(Utils.tableGetSortedKeys(carsOf)) do
+		if not used[number].locomotive then
+			carsOf[number](Message("circulations.carsWithoutLocomotive", {train = number}))
+		end
+	end
 	TimetableFile.checkShunting(Utils.asTable(data.shunting), options.getShuntingSchematic, problems, timetables, options.getStationForTrack)
 	return problems
+end
+
+---Returns the pairs of a circulation of a locomotive and one of cars of the given data of the file, not disabled, which start together: on the same
+---track, with the same first timetable, the locomotive coupled to the cars as one trainset.
+---@param data table The data of the file.
+---@return {locomotive: table, cars: table}[]
+function TimetableFile.findStartPartners(data)
+	local found = {}
+	local circulations = TimetableFile.getEnabledCirculations(data)
+	for i, locomotive in ipairs(circulations) do
+		local track = Utils.asTable(locomotive.start).track
+		local first = Utils.asTable(locomotive.timetables)[1]
+		if TimetableFile.getPart(locomotive) == "locomotive" and track and first then
+			for j, cars in ipairs(circulations) do
+				if TimetableFile.getPart(cars) == "cars" and Utils.asTable(cars.start).track == track and Utils.asTable(cars.timetables)[1] == first then
+					table.insert(found, {locomotive = locomotive, cars = cars})
+				end
+			end
+		end
+	end
+	return found
 end
 
 ---Returns whether the given task of a shunting program is tied to a train (`"train"`): done after its arrival at the station of the program,

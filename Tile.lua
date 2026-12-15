@@ -67,6 +67,7 @@ function Tile:new(schematic, x, y)
 	self.shuntTarget = false -- Whether this Tile can be used as a target for shunting paths.
 	self.parkingTrack = false -- Whether the track of this Tile is a parking track: a train of a circulation with a long layover is parked there (see `Parking` of the server).
 	self.parkingCarrier = nil -- The carrier whose trains alone are parked on the parking track of this Tile, e.g. "KM"; none for a track of nobody, where any train is.
+	self.locoTrack = false -- Whether the track of this Tile is a locomotive track: a locomotive of a circulation of its own waits there between its trains (see `LocoChange` of the server).
 	self.targetW24 = false -- Whether this Tile's target will make its pathfinding semaphore display a W24 signal.
 	self.forbidTrain = false -- Whether this Tile is excluded from pathfinding train signals.
 	self.forbidShunt = false -- Whether this Tile is excluded from pathfinding shunting signals.
@@ -686,6 +687,7 @@ function Tile:serialize()
 		shuntTarget = self.shuntTarget or nil,
 		parkingTrack = self.parkingTrack or nil,
 		parkingCarrier = self.parkingCarrier,
+		locoTrack = self.locoTrack or nil,
 		targetW24 = self.targetW24 or nil,
 		forbidTrain = self.forbidTrain or nil,
 		forbidShunt = self.forbidShunt or nil,
@@ -771,6 +773,7 @@ function Tile:deserialize(t)
 	self.shuntTarget = t.shuntTarget == true
 	self.parkingTrack = t.parkingTrack == true
 	self.parkingCarrier = t.parkingCarrier
+	self.locoTrack = t.locoTrack == true
 	self.targetW24 = t.targetW24 == true
 	self.forbidTrain = t.forbidTrain == true
 	self.forbidShunt = t.forbidShunt == true
