@@ -335,5 +335,10 @@
 	"trainShunting.rejoined": "lokomotywa sprzęgła się z pociągiem",
 	"trainShunting.skipped": "pominięte, pociąg może odjechać",
 	"trainShunting.stuck": "przerwane w trakcie: {problem}; dokończ je ręcznie i pomiń (mpx)",
-	"trainset.description": "{count} poj., {vehicle}"
+	"trainset.description": "{count} poj., {vehicle}",
+	"trainsets.duplicateVehicle": "nazwa pojazdu {vehicle} powtarza się ({other}), symulator nie wstawi takiego składu",
+	"trainsets.inCirculation": "w składzie obiegu {circulation}",
+	"trainsets.inList": "w składzie nr {index} z listy",
+	"trainsets.problem": "Skład nr {index} z listy: {problem}",
+	"trainsets.sameTrainset": "w tym samym składzie"
 }

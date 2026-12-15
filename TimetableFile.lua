@@ -131,6 +131,59 @@ function TimetableFile.describeTrainset(trainset)
 	return Message("trainset.description", {count = count, vehicle = driven or first})
 end
 
+---Returns the names of the vehicles of the given trainset (`trainset ... endtrainset`), in its order.
+---@param trainset string? The trainset.
+---@return string[]
+function TimetableFile.getTrainsetVehicles(trainset)
+	local names = {}
+	if type(trainset) == "string" then
+		for name in trainset:gmatch("node%s+%S+%s+%S+%s+(%S+)%s+dynamic") do
+			table.insert(names, name)
+		end
+	end
+	return names
+end
+
+---Adds to the given list what is wrong with the names of the vehicles of the trainsets of the given data of the file: of the circulations
+---which are not disabled, and of the trainsets of no circulation. A name given twice, in one trainset or in two, regardless of the case
+---of its letters, keeps the simulator from putting the trainset on the tracks.
+---@param data table The data of the file.
+---@param problems Message[] The list.
+function TimetableFile.checkTrainsetVehicles(data, problems)
+	-- Where each name has been seen first: the circulation, or the place in the list of the trainsets.
+	local seen = {}
+	local function check(trainset, owner, wrap)
+		local own = {}
+		for i, name in ipairs(TimetableFile.getTrainsetVehicles(trainset)) do
+			local key = name:lower()
+			local other = seen[key]
+			if other then
+				local where = other == owner and Message("trainsets.sameTrainset")
+					or other.circulation and Message("trainsets.inCirculation", {circulation = other.circulation})
+					or Message("trainsets.inList", {index = other.index})
+				-- Once for a name given more than twice in one trainset.
+				if not own[key] then
+					table.insert(problems, wrap(Message("trainsets.duplicateVehicle", {vehicle = name, other = where})))
+				end
+				own[key] = true
+			else
+				seen[key] = owner
+			end
+		end
+	end
+	for i, circulation in ipairs(TimetableFile.getEnabledCirculations(data)) do
+		local id = tostring(circulation.id)
+		check(Utils.asTable(circulation.start).trainset, {circulation = id}, function(problem)
+			return Message("circulations.problem", {circulation = id, problem = problem})
+		end)
+	end
+	for i, trainset in ipairs(Utils.asTable(data.trainsets)) do
+		check(trainset, {index = i}, function(problem)
+			return Message("trainsets.problem", {index = i, problem = problem})
+		end)
+	end
+end
+
 ---Returns the time to turn around and the number given by the field `"return"` of the given timetable data, if any.
 ---@param data table The timetable data.
 ---@return number?, string?
@@ -284,8 +337,25 @@ function TimetableFile.getDuration(data)
 	return total * 60
 end
 
+---Returns whether the given field of the station of the given place in a timetable of the given number of stations counts: not the travel time
+---of the first station, which the train starts at, nor the stopping time of the first and the final one, as the train departs from the first one
+---at the start of the timetable and ends at the final one.
+---@param field string The field, e.g. `"stopTime"`.
+---@param index integer The place of the station.
+---@param count integer The number of the stations.
+---@return boolean
+function TimetableFile.isStationFieldUsed(field, index, count)
+	if field == "travelTime" then
+		return index > 1
+	elseif field == "stopTime" then
+		return index > 1 and index < count
+	end
+	return true
+end
+
 ---Returns the arrival and the departure at each station of the given timetable, starting at the given time, as the server sets them
 ---(see `ServerTimetable`): an arrival where the train stops, and at the first and the final station, and a departure at each station but the final one.
+---The train departs from the first station at the start: the fields which do not count are left out (see `TimetableFile.isStationFieldUsed()`).
 ---@param data table The timetable data.
 ---@param start Time The start.
 ---@return {arrival: Time?, departure: Time?}[]
@@ -293,12 +363,14 @@ function TimetableFile.getStationTimes(data, start)
 	local times = {}
 	local time = start
 	local stations = Utils.asTable(data.stations)
+	local count = #stations
 	for i, station in ipairs(stations) do
-		time = time + (tonumber(station.travelTime) or 0) * 60
-		local stop = tonumber(station.stopTime)
-		local arrival = (stop or i == 1 or i == #stations) and time or nil
+		local travel = TimetableFile.isStationFieldUsed("travelTime", i, count) and tonumber(station.travelTime) or nil
+		time = time + (travel or 0) * 60
+		local stop = TimetableFile.isStationFieldUsed("stopTime", i, count) and tonumber(station.stopTime) or nil
+		local arrival = (stop or i == 1 or i == count) and time or nil
 		time = time + (stop or 0) * 60
-		times[i] = {arrival = arrival, departure = i < #stations and time or nil}
+		times[i] = {arrival = arrival, departure = i < count and time or nil}
 	end
 	return times
 end
@@ -419,6 +491,81 @@ function TimetableFile.findMissingStations(number, data, mapIndex)
 	return problems
 end
 
+---Adds the stations of the map which the train of the given timetable passes between two stations of its timetable, but which its timetable
+---does not have (see `TimetableFile.findMissingStations()`), where they are, as stations it passes without stopping. The travel time between
+---the two is split between them in the ratio of their distances on the map (see `MapIndex:getNextStops()`), in whole minutes, and so is
+---the kilometer, if both have one; the speed of the section is kept. Returns the names of the stations added, in the order of the timetable.
+---@param data table The timetable data.
+---@param mapIndex MapIndex The index of the map.
+---@return string[]
+function TimetableFile.addMissingStations(data, mapIndex)
+	local added = {}
+	local list = Utils.asTable(data.stations)
+	data.stations = list
+	local i = 2
+	-- Each station added may still miss one before the next station: at most as many as the map has.
+	local limit = 100
+	while i <= #list and limit > 0 do
+		local before = list[i - 2] and list[i - 2].name
+		local from, to = list[i - 1], list[i]
+		local missing = type(from.name) == "string" and type(to.name) == "string" and mapIndex:findMissingStation(from.name, to.name, before) or nil
+		if missing then
+			limit = limit - 1
+			local first, second = nil, nil
+			for j, stop in ipairs(mapIndex:getNextStops(from.name, before)) do
+				first = first or (stop.name == missing and stop.distance or nil)
+			end
+			for j, stop in ipairs(mapIndex:getNextStops(missing, from.name)) do
+				second = second or (stop.name == to.name and stop.distance or nil)
+			end
+			local share = (first and second and first + second > 0) and first / (first + second) or 0.5
+			local station = {name = missing, speed = to.speed}
+			local travel = tonumber(to.travelTime)
+			if travel then
+				station.travelTime = math.floor(travel * share + 0.5)
+				to.travelTime = travel - station.travelTime
+			end
+			if type(from.km) == "number" and type(to.km) == "number" then
+				station.km = math.floor((from.km + (to.km - from.km) * share) * 1000 + 0.5) / 1000
+			end
+			table.insert(list, i, station)
+			table.insert(added, missing)
+		else
+			i = i + 1
+		end
+	end
+	return added
+end
+
+---Returns whether the given two circulations may both have the same timetable: they are of the two different parts of the trains, a locomotive
+---and cars (see `TimetableFile.PARTS`). A circulation of the whole train shares its timetables with none.
+---@param circulation table The circulation.
+---@param other table The other circulation.
+---@return boolean
+function TimetableFile.canShare(circulation, other)
+	local part, otherPart = TimetableFile.getPart(circulation), TimetableFile.getPart(other)
+	return part ~= nil and otherPart ~= nil and part ~= otherPart
+end
+
+---Returns the circulation of the given list, other than the given one, which has the given timetable and may not share it with the given
+---circulation (see `TimetableFile.canShare()`), or `nil` if there is none.
+---@param circulations table[] The circulations, e.g. all of the file.
+---@param circulation table The circulation the timetable is for.
+---@param number string The number of the timetable.
+---@return table?
+function TimetableFile.findSharingConflict(circulations, circulation, number)
+	for i, other in ipairs(circulations) do
+		if other ~= circulation and not TimetableFile.canShare(circulation, other) then
+			for j, otherNumber in ipairs(Utils.asTable(other.timetables)) do
+				if otherNumber == number then
+					return other
+				end
+			end
+		end
+	end
+	return nil
+end
+
 ---Returns whether the given value is a number of cars: a whole number greater than 0.
 ---@param value any The value.
 ---@return boolean
@@ -520,7 +667,8 @@ end
 ---and each circulation which is not disabled: a unique ID, a known part (see `TimetableFile.PARTS`), timetables of the file which are in no other
 ---circulation of the same part or of the whole train, each starting at the station where the one before it ends, a locomotive for each timetable of cars,
 ---and a start: a track or an end of the scenery, the latter with a trainset and only for the whole train, which has
----the shape of a trainset, and the shunting programs (see `TimetableFile.checkShunting()`). The server checks more on the map, through the options:
+---the shape of a trainset, the names of the vehicles of the trainsets, given once each (see `TimetableFile.checkTrainsetVehicles()`),
+---and the shunting programs (see `TimetableFile.checkShunting()`). The server checks more on the map, through the options:
 ---`mapIndex` for the stations of the map a timetable leaves out (see `TimetableFile.findMissingStations()`), `checkTimetable` for a timetable
 ---with its stations, `checkStart` for the start of each circulation, and `getShuntingSchematic` for the tracks of the shunting.
 ---@param data table The data of the file.
@@ -633,6 +781,7 @@ function TimetableFile.check(data, options)
 			end
 		end
 	end
+	TimetableFile.checkTrainsetVehicles(data, problems)
 	for i, pair in ipairs(TimetableFile.findStartPartners(data)) do
 		if Utils.asTable(pair.locomotive.start).trainset and Utils.asTable(pair.cars.start).trainset then
 			table.insert(problems, Message("circulations.problem", {circulation = tostring(pair.cars.id),

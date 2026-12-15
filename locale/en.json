@@ -335,5 +335,10 @@
 	"trainShunting.rejoined": "the locomotive has coupled to the train",
 	"trainShunting.skipped": "skipped, the train may leave",
 	"trainShunting.stuck": "stopped halfway: {problem}; finish it by hand and skip it (mpx)",
-	"trainset.description": "{count} veh., {vehicle}"
+	"trainset.description": "{count} veh., {vehicle}",
+	"trainsets.duplicateVehicle": "the name of vehicle {vehicle} is given again ({other}): the simulator does not put such a trainset on the tracks",
+	"trainsets.inCirculation": "in the trainset of circulation {circulation}",
+	"trainsets.inList": "in trainset {index} of the list",
+	"trainsets.problem": "Trainset {index} of the list: {problem}",
+	"trainsets.sameTrainset": "in the same trainset"
 }

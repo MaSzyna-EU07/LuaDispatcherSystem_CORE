@@ -366,4 +366,76 @@ T.test("the actions of the shunting of a station are written with their keys in 
 	assert(json.decode(text).timetables.R1.stations[2].shunting[1].drop == 2)
 end)
 
+T.test("the stations of the map a timetable misses are added, with the travel time and the kilometer split by the distances", function()
+	-- On the map: A, B, C and D, in this order, with B 1 and C 3 tiles after the station before it, and D 1 tile after C.
+	local order, distance = {A = 1, B = 2, C = 3, D = 4}, {B = 1, C = 3, D = 1}
+	local names = {"A", "B", "C", "D"}
+	local mapIndex = {
+		findMissingStation = function(_, from, to)
+			return order[from] and order[to] and order[to] - order[from] > 1 and names[order[from] + 1] or nil
+		end,
+		getNextStops = function(_, from)
+			local stops, total = {}, 0
+			for i = order[from] + 1, #names do
+				total = total + distance[names[i]]
+				table.insert(stops, {name = names[i], distance = total})
+			end
+			return stops
+		end,
+	}
+	local data = {start = "10:00", stations = {{name = "X"}, {name = "A", km = 0}, {name = "D", travelTime = 10, km = 10, speed = 80, stopTime = 1}, {name = "Y", travelTime = 5}}}
+	local added = TimetableFile.addMissingStations(data, mapIndex)
+	assert(table.concat(added, ",") == "B,C", table.concat(added, ","))
+	local list = {}
+	for i, station in ipairs(data.stations) do
+		list[i] = string.format("%s %s %s %s %s", station.name, tostring(station.travelTime), tostring(station.km), tostring(station.speed), tostring(station.stopTime))
+	end
+	-- A to D: 10 minutes over 5 tiles, B after 1 (2 minutes), C after 3 more (6 minutes of the 8 left), D after 1.
+	assert(table.concat(list, "|") == "X nil nil nil nil|A nil 0 nil nil|B 2 2 80 nil|C 6 8 80 nil|D 2 10 80 1|Y 5 nil nil nil", table.concat(list, "|"))
+	assert(#TimetableFile.addMissingStations(data, mapIndex) == 0, "none left")
+end)
+
+T.test("the first station has no travel time, and the first and the final ones have no stopping time: the train departs at the start", function()
+	assert(not TimetableFile.isStationFieldUsed("travelTime", 1, 3) and TimetableFile.isStationFieldUsed("travelTime", 2, 3))
+	assert(not TimetableFile.isStationFieldUsed("stopTime", 1, 3) and TimetableFile.isStationFieldUsed("stopTime", 2, 3))
+	assert(not TimetableFile.isStationFieldUsed("stopTime", 3, 3) and TimetableFile.isStationFieldUsed("track", 1, 3))
+	local Time = require("lua.core.Time")
+	local data = {stations = {{name = "A", travelTime = 3, stopTime = 2}, {name = "B", travelTime = 5, stopTime = 1}, {name = "C", travelTime = 4, stopTime = 9}}}
+	local times = TimetableFile.getStationTimes(data, Time.hm(10, 0))
+	assert(times[1].arrival == Time.hm(10, 0) and times[1].departure == Time.hm(10, 0))
+	assert(times[2].arrival == Time.hm(10, 5) and times[2].departure == Time.hm(10, 6))
+	assert(times[3].arrival == Time.hm(10, 10) and times[3].departure == nil)
+	assert(TimetableFile.getDuration(data) == 10 * 60, "the same as the times")
+end)
+
+T.test("only a circulation of a locomotive and one of cars may share a timetable", function()
+	local whole, loco, cars, otherLoco = {id = "W", timetables = {"R1"}}, {id = "L", part = "locomotive", timetables = {"R1"}},
+		{id = "C", part = "cars", timetables = {"R1"}}, {id = "L2", part = "locomotive", timetables = {}}
+	assert(TimetableFile.canShare(loco, cars) and not TimetableFile.canShare(loco, otherLoco) and not TimetableFile.canShare(whole, cars))
+	assert(TimetableFile.findSharingConflict({loco, cars}, cars, "R1") == nil)
+	assert(TimetableFile.findSharingConflict({loco, cars}, otherLoco, "R1") == loco)
+	assert(TimetableFile.findSharingConflict({whole, cars}, cars, "R1") == whole)
+end)
+
+T.test("a vehicle name given twice in the trainsets is told, as the simulator would not put the trainset on the tracks", function()
+	local function trainset(...)
+		local nodes = {}
+		for i, name in ipairs({...}) do
+			nodes[i] = "node -1 0 " .. name .. " dynamic pkp\\ep07 ep07 ep07 0 headdriver 3 0 enddynamic"
+		end
+		return "trainset x t1 0 0 " .. table.concat(nodes, " ") .. " endtrainset"
+	end
+	assert(table.concat(TimetableFile.getTrainsetVehicles(trainset("EP07-1", "B10-1")), ",") == "EP07-1,B10-1")
+	local data = {timetables = {}, circulations = {
+		{id = "C1", start = {track = "T", trainset = trainset("EP07-1", "B10-1", "b10-1")}, timetables = {}},
+		{id = "C2", start = {track = "T", trainset = trainset("EP07-1")}, timetables = {}},
+		{id = "C3", disabled = true, start = {track = "T", trainset = trainset("EP07-1")}, timetables = {}},
+	}, trainsets = {trainset("SM42-1", "B10-1")}}
+	local problems = {}
+	TimetableFile.checkTrainsetVehicles(data, problems)
+	assert(texts(problems) == "Circulation C1: the name of vehicle b10-1 is given again (in the same trainset): the simulator does not put such a trainset on the tracks\n"
+		.. "Circulation C2: the name of vehicle EP07-1 is given again (in the trainset of circulation C1): the simulator does not put such a trainset on the tracks\n"
+		.. "Trainset 1 of the list: the name of vehicle B10-1 is given again (in the trainset of circulation C1): the simulator does not put such a trainset on the tracks", texts(problems))
+end)
+
 T.finish()
