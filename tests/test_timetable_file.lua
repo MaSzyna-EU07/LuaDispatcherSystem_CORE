@@ -408,13 +408,113 @@ T.test("the first station has no travel time, and the first and the final ones h
 	assert(TimetableFile.getDuration(data) == 10 * 60, "the same as the times")
 end)
 
-T.test("only a circulation of a locomotive and one of cars may share a timetable", function()
+T.test("only a circulation of a locomotive and ones of cars, each of a group, may share a timetable", function()
 	local whole, loco, cars, otherLoco = {id = "W", timetables = {"R1"}}, {id = "L", part = "locomotive", timetables = {"R1"}},
 		{id = "C", part = "cars", timetables = {"R1"}}, {id = "L2", part = "locomotive", timetables = {}}
+	local otherCars = {id = "C2", part = "cars", timetables = {}}
 	assert(TimetableFile.canShare(loco, cars) and not TimetableFile.canShare(loco, otherLoco) and not TimetableFile.canShare(whole, cars))
+	assert(TimetableFile.canShare(cars, otherCars), "two groups of cars")
 	assert(TimetableFile.findSharingConflict({loco, cars}, cars, "R1") == nil)
+	assert(TimetableFile.findSharingConflict({loco, cars}, otherCars, "R1") == nil)
 	assert(TimetableFile.findSharingConflict({loco, cars}, otherLoco, "R1") == loco)
 	assert(TimetableFile.findSharingConflict({whole, cars}, cars, "R1") == whole)
+end)
+
+---Returns a trainset of vehicles of the given names.
+local function namedTrainset(...)
+	local nodes = {}
+	for i, name in ipairs({...}) do
+		nodes[i] = "node -1 0 " .. name .. " dynamic pkp\\ep07 ep07 ep07 0 headdriver 3 0 enddynamic"
+	end
+	return "trainset x t1 0 0 " .. table.concat(nodes, " ") .. " endtrainset"
+end
+
+T.test("the groups of cars going on with the locomotive and the ones left behind are told, and a split needs their vehicles and one next timetable", function()
+	local a, b, c = {id = "A"}, {id = "B"}, {id = "C"}
+	local going, staying, stayingNext, mixed = TimetableFile.splitGroups("R2", {{circulation = a, next = "R2"}, {circulation = b, next = "R3"}, {circulation = c, next = "R3"}})
+	assert(#going == 1 and going[1] == a and #staying == 2 and stayingNext == "R3" and not mixed)
+	going, staying, stayingNext, mixed = TimetableFile.splitGroups("R2", {{circulation = a, next = "R2"}, {circulation = b, next = "R3"}, {circulation = c}})
+	assert(#going == 1 and #staying == 2 and mixed, "one to R3, one to none")
+	going, staying = TimetableFile.splitGroups(nil, {{circulation = a}, {circulation = b}})
+	assert(#going == 0 and #staying == 2, "no locomotive going on")
+	-- The vehicles of a group: its own, or of its trainset.
+	assert(table.concat(TimetableFile.getGroupVehicles({vehicles = {"B10-1", "B10-2"}}), ",") == "B10-1,B10-2")
+	assert(table.concat(TimetableFile.getGroupVehicles({start = {trainset = namedTrainset("B10-3")}}), ",") == "B10-3")
+	assert(#TimetableFile.getGroupVehicles({start = {track = "T"}}) == 0)
+	-- R1 A → B: the locomotive and the group G1 go on to R2, G2 waits for R3; G3 goes to R4: mixed. G1 has no vehicles named.
+	local data = {timetables = {R1 = timetable("A", "B", "10:00"), R2 = timetable("B", "C", "11:00"), R3 = timetable("B", "D", "12:00"), R4 = timetable("B", "E", "12:00")},
+		circulations = {
+			{id = "L", part = "locomotive", start = {track = "T", trainset = namedTrainset("EP07-1", "B10-1", "B10-2", "B10-3")}, timetables = {"R1", "R2"}},
+			{id = "G1", part = "cars", start = {track = "T"}, timetables = {"R1", "R2"}},
+			{id = "G2", part = "cars", start = {track = "T"}, vehicles = {"B10-2", "B10-9"}, timetables = {"R1", "R3"}},
+			{id = "G3", part = "cars", start = {track = "T"}, vehicles = {"B10-3"}, timetables = {"R1", "R4"}},
+			{id = "L2", part = "locomotive", start = {track = "U"}, timetables = {"R3"}},
+			{id = "L3", part = "locomotive", start = {track = "U"}, timetables = {"R4"}},
+			{id = "W", vehicles = {"x"}, start = {track = "T"}, timetables = {"R9"}},
+		}}
+	data.timetables.R9 = timetable("A", "B", "13:00")
+	local problems = texts(TimetableFile.check(data))
+	assert(problems:find("Circulation G2: vehicle B10-9 is not in the trainset it starts with", 1, true), problems)
+	assert(problems:find("Circulation G2: after timetable R1 the groups left by the locomotive go on to different timetables (R3, R4), but can wait for one only", 1, true), problems)
+	assert(problems:find("Circulation G1: after timetable R1 its group goes on with the locomotive while others stay, but its vehicles are not known", 1, true), problems)
+	assert(problems:find("Circulation W: `vehicles` must be a list", 1, true), problems)
+	assert(not problems:find("twice", 1, true) and not problems:find("joins", 1, true), problems)
+	-- Two trainsets of circulations starting together.
+	data.circulations[2].start.trainset = namedTrainset("B10-7")
+	problems = texts(TimetableFile.check(data))
+	assert(problems:find("Circulation G1: its trainset and the one of circulation L, starting together with it, cannot both be given", 1, true), problems)
+	-- A group coming from another train: a join.
+	data.circulations[4].timetables = {"R9", "R1", "R4"}
+	problems = texts(TimetableFile.check(data))
+	assert(problems:find("timetable R1 joins groups of cars from different trains or starts", 1, true), problems)
+end)
+
+T.test("a group of cars is left on the way of its train where its next timetable starts, and the train goes on with the other groups", function()
+	local r1, m1 = timetable("A", "B", "10:00"), timetable("Mid", "C", "10:30")
+	assert(TimetableFile.findLeaveStation(r1, m1) == 2, "at Mid, which gives no track")
+	assert(TimetableFile.findLeaveStation(r1, timetable("B", "C", "11:00")) == nil, "at the end: not on the way")
+	assert(TimetableFile.findLeaveStation(r1, timetable("A", "C", "11:00")) == nil, "at the first station")
+	r1.stations[2].track = "3"
+	assert(TimetableFile.findLeaveStation(r1, m1) == nil, "from another track")
+	r1.stations[2].track = nil
+	-- Its time: the arrival at Mid, and the departure from there.
+	local times = assert(TimetableFile.findTimes({R1 = r1, M1 = m1}, {"R1", "M1"}, nil))
+	assert(times[1].arrival:str() == "10:09" and times[1].departure:str() == "10:11", times[1].arrival:str())
+	-- The locomotive and G1 go on to R2; G2 is left at Mid for M1, G3 for M2, and G4 for M1 too.
+	local data = {timetables = {R1 = r1, R2 = timetable("B", "C", "11:00"), M1 = m1, M2 = timetable("Mid", "E", "10:40")},
+		circulations = {
+			{id = "L", part = "locomotive", start = {track = "T", trainset = namedTrainset("EP07-1", "B10-1", "B10-2")}, timetables = {"R1", "R2"}},
+			{id = "G1", part = "cars", start = {track = "T"}, timetables = {"R1", "R2"}},
+			{id = "G2", part = "cars", start = {track = "T"}, vehicles = {"B10-2"}, timetables = {"R1", "M1"}},
+			{id = "L2", part = "locomotive", start = {track = "U"}, timetables = {"M1"}},
+		}}
+	local groups = {}
+	for i = 2, 3 do
+		groups[i - 1] = {circulation = data.circulations[i], next = data.circulations[i].timetables[2]}
+	end
+	local splits, atEnd = TimetableFile.findSplits(data.timetables, "R1", "R2", groups)
+	assert(#splits == 1 and splits[1].index == 2 and splits[1].going[1].id == "G1" and splits[1].staying[1].id == "G2" and splits[1].stayingNext == "M1")
+	assert(#atEnd.going == 1 and #atEnd.staying == 0, "only G1 at the end")
+	local problems = texts(TimetableFile.check(data))
+	assert(problems:find("Circulation G1: at Mid of timetable R1 its group goes on in the train while others are left there, but its vehicles are not known", 1, true), problems)
+	assert(not problems:find("starts at", 1, true), problems)
+	data.circulations[2].vehicles = {"B10-1"}
+	assert(texts(TimetableFile.check(data)) == "", texts(TimetableFile.check(data)))
+	-- Left there for different timetables.
+	table.insert(data.circulations, {id = "G3", part = "cars", start = {track = "T"}, vehicles = {"B10-1"}, timetables = {"R1", "M2"}})
+	table.insert(data.circulations, {id = "L3", part = "locomotive", start = {track = "U"}, timetables = {"M2"}})
+	problems = texts(TimetableFile.check(data))
+	assert(problems:find("Circulation G2: at Mid of timetable R1 the groups left there go on to different timetables (M1, M2), but can wait for one only", 1, true), problems)
+	data.circulations[5], data.circulations[6] = nil, nil
+	-- Not where the train stops, and not for a locomotive.
+	r1.stations[2].stopTime = nil
+	problems = texts(TimetableFile.check(data))
+	assert(problems:find("Circulation G2: the group is left at Mid of timetable R1, where M1 starts, but the train does not stop there", 1, true), problems)
+	r1.stations[2].stopTime = 2
+	data.circulations[4].timetables = {"R1", "M1"}
+	data.circulations[4].start.track = "T"
+	problems = texts(TimetableFile.check(data))
+	assert(problems:find("Circulation L2: timetable M1 starts at Mid, not at B, where R1 ends", 1, true), problems)
 end)
 
 T.test("a vehicle name given twice in the trainsets is told, as the simulator would not put the trainset on the tracks", function()
