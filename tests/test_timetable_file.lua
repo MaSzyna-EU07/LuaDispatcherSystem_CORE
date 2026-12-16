@@ -2,6 +2,7 @@
 -- what is wrong with the file without the map, and the text written, which the server and the client share.
 local T = dofile("lua/core/tests/helper.lua")
 local TimetableFile = require("lua.core.TimetableFile")
+local Time = require("lua.core.Time")
 local json = require("lua.core.json")
 
 ---Returns a timetable from `from` to `to`, starting at the given time, taking 20 minutes with a stop of 2 minutes between.
@@ -463,10 +464,75 @@ T.test("the groups of cars going on with the locomotive and the ones left behind
 	data.circulations[2].start.trainset = namedTrainset("B10-7")
 	problems = texts(TimetableFile.check(data))
 	assert(problems:find("Circulation G1: its trainset and the one of circulation L, starting together with it, cannot both be given", 1, true), problems)
-	-- A group coming from another train: a join.
+	-- A group coming from another train: taken at the first station, as the locomotive brings the others; but not from two.
 	data.circulations[4].timetables = {"R9", "R1", "R4"}
 	problems = texts(TimetableFile.check(data))
-	assert(problems:find("timetable R1 joins groups of cars from different trains or starts", 1, true), problems)
+	assert(not problems:find("does not work yet", 1, true), problems)
+	data.timetables.R8 = timetable("A", "B", "08:00")
+	data.circulations[3].timetables = {"R8", "R1", "R3"}
+	problems = texts(TimetableFile.check(data))
+	assert(problems:find("timetable R1 takes groups of cars from different trains or starts at one station", 1, true), problems)
+end)
+
+T.test("a group of cars joins a train on its way where its previous timetable ends, or at the first station, taken from another track", function()
+	-- G1 comes with the locomotive in R1 from A; G2 ends P1 at Mid, and joins R1 there; G3 ends P2 at A, and joins R1 there.
+	local r1 = timetable("A", "B", "10:00")
+	local p1, p2 = timetable("C", "Mid", "09:00"), timetable("C", "A", "09:00")
+	p1.stations[3].track = "5"
+	assert(TimetableFile.findJoinStation(p1, r1) == 2)
+	assert(TimetableFile.findJoinStation(p2, r1) == nil, "at the first station: not on the way")
+	assert(TimetableFile.findJoinStation(timetable("C", "B", "09:00"), r1) == nil, "at the end: no")
+	-- The time: R1 departs from Mid at 10:11, after P1 has arrived at 09:18.
+	local times = assert(TimetableFile.findTimes({P1 = p1, R1 = r1}, {"P1", "R1"}, nil))
+	assert(times[2].start:str() == "10:00" and times[2].joinAt:str() == "10:11", times[2].start:str())
+	-- R1 at 08:00 reaches Mid before P1 arrives there: on the next day.
+	local early = timetable("A", "B", "08:00")
+	times = assert(TimetableFile.findTimes({P1 = p1, R1 = early}, {"P1", "R1"}, nil))
+	assert(times[2].start:getInt() == Time.hm(8, 0):getInt() + Time.DAY, times[2].start:str())
+	local data = {timetables = {R1 = r1, P1 = p1, P2 = p2},
+		circulations = {
+			{id = "L", part = "locomotive", start = {track = "T"}, timetables = {"R1"}},
+			{id = "G1", part = "cars", start = {track = "T"}, timetables = {"R1"}},
+			{id = "G2", part = "cars", start = {track = "U"}, timetables = {"P1", "R1"}},
+			{id = "G3", part = "cars", start = {track = "V"}, timetables = {"P2", "R1"}},
+			{id = "LP", part = "locomotive", start = {track = "U"}, timetables = {"P1"}},
+			{id = "LQ", part = "locomotive", start = {track = "V"}, timetables = {"P2"}},
+		}}
+	assert(texts(TimetableFile.check(data)) == "", texts(TimetableFile.check(data)))
+	local list = {}
+	for i = 2, 4 do
+		local circulation = data.circulations[i]
+		list[i - 1] = {circulation = circulation, previous = circulation.timetables[#circulation.timetables - 1],
+			origin = TimetableFile.getOrigin(circulation, #circulation.timetables)}
+	end
+	local _, atEnd, joins = TimetableFile.findSplits(data.timetables, "R1", nil, list)
+	assert(#joins == 1 and joins[1].index == 2 and joins[1].groups[1].id == "G2" and #atEnd.staying == 3)
+	local atStart = TimetableFile.findStartJoins(data.timetables, "R1", "start T", list)
+	assert(#atStart == 1 and atStart[1].circulation.id == "G3")
+	assert(#TimetableFile.findStartJoins(data.timetables, "R1", "start W", list) == 0, "the locomotive comes alone")
+	-- Taken from the track of the train itself, and where it does not stop.
+	p1.stations[3].track = "1"
+	r1.stations[2].track = "1"
+	p2.stations[3].track = "1"
+	local problems = texts(TimetableFile.check(data))
+	assert(problems:find("Circulation G2: the group waits for timetable R1 at Mid on track 1, where the train itself stands", 1, true), problems)
+	assert(problems:find("Circulation G3: the group waits for timetable R1 at A on track 1, where the train itself stands", 1, true), problems)
+	r1.stations[2].stopTime = nil
+	problems = texts(TimetableFile.check(data))
+	assert(problems:find("Circulation G2: the group joins timetable R1 at Mid, where P1 ends, but the train does not stop there", 1, true), problems)
+	-- A group starting on a track at Mid, e.g. put there by a shunting program, joins R1 there, with the map known.
+	r1.stations[2].stopTime = 2
+	assert(TimetableFile.findJoinStation(nil, r1, "Mid") == 2 and TimetableFile.findJoinStation(nil, r1, "A") == nil)
+	data.circulations[3] = {id = "G2", part = "cars", start = {track = "M5"}, timetables = {"R1"}}
+	p2.stations[3].track = "4"
+	local function stationOf(trackID) return trackID == "M5" and "Mid" or nil end
+	assert(texts(TimetableFile.check(data, {getStationForTrack = stationOf})) == "", texts(TimetableFile.check(data, {getStationForTrack = stationOf})))
+	problems = texts(TimetableFile.check(data))
+	assert(problems:find("timetable R1 takes groups of cars from different trains or starts at one station", 1, true), "without the map: at the start")
+	-- Starting there together with the locomotive, in its train: not a join.
+	local locomotive = {circulation = {start = {track = "M5"}}, index = 1}
+	assert(TimetableFile.getGroupStartStation(data.circulations[3], 1, locomotive, stationOf) == nil)
+	assert(TimetableFile.getGroupStartStation(data.circulations[3], 1, data.circulations[1] and {circulation = data.circulations[1], index = 1}, stationOf) == "Mid")
 end)
 
 T.test("a group of cars is left on the way of its train where its next timetable starts, and the train goes on with the other groups", function()

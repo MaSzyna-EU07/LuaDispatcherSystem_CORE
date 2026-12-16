@@ -16,7 +16,7 @@ local HOLDER_TEXTS = {
 }
 
 ---Returns the message telling who the given hold is for, e.g. "manewry SM42-550".
----@param hold TrackHold The hold.
+---@param hold {holder: TrackHoldHolder, id: string} The hold, or just who it is for.
 ---@return Message
 function TrackHold.describe(hold)
 	return Message(HOLDER_TEXTS[hold.holder], {id = hold.id})
