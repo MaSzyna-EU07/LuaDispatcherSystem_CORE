@@ -33,6 +33,10 @@ function MapIndex:clear()
 	---The station each track belongs to, keyed by the track ID.
 	---@type table<string, string>
 	self.trackStations = {}
+	---The track of each switch, `false` for a switch drawn without one, keyed by the switch ID (with `ab` or `cd` of a double switch),
+	---see `:getSwitchTrack()`.
+	---@type table<string, string|false>
+	self.switchTracks = {}
 	---The first tile of each track on each schematic it is on, in the order of the schematics, keyed by the track ID, see `:getTrackTiles()`.
 	---@type table<string, Tile[]>
 	self.trackTiles = {}
@@ -108,6 +112,11 @@ function MapIndex:generate(schematics)
 				if trackData.tiles[1] then
 					self.trackTiles[trackID] = self.trackTiles[trackID] or {}
 					table.insert(self.trackTiles[trackID], trackData.tiles[1])
+				end
+			end
+			for switchID, tile in pairs(index.switches or {}) do
+				if self.switchTracks[switchID] == nil then
+					self.switchTracks[switchID] = tile.trackID or false
 				end
 			end
 			for exitID, semaphoreID in pairs(index.exitsToEntranceSemaphores) do
@@ -324,6 +333,13 @@ function MapIndex:findTracksWithoutSimCircuit(schematic)
 		end
 	end
 	return missing
+end
+
+---Returns the track the given switch is on, or `nil` if it is drawn without one, or not drawn at all.
+---@param switchID string The switch ID, with `ab` or `cd` of a double switch.
+---@return string?
+function MapIndex:getSwitchTrack(switchID)
+	return self.switchTracks[switchID] or nil
 end
 
 ---Returns the first tile of the given track on each schematic it is on, in the order of the schematics given to `:generate()`,

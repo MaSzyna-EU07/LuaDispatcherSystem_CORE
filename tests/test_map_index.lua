@@ -8,10 +8,12 @@ local schematics = {
 	Kot = {index = {
 		stations = {["Kotuń"] = {tiles = {}, hasStationTrack = true}}, boundaries = {}, exits = {}, exitsToEntranceSemaphores = {W = "Kot_A"},
 		tracks = {Kot_It1 = {stationID = "Kotuń", shuntTarget = {}, tiles = {}}, D1 = {tiles = {}}, ItA = {tiles = {}}},
+		switches = {Kot_1ab = {trackID = "D1"}, Kot_1cd = {trackID = "D1"}, Kot_2 = {}},
 	}},
 	["Kot-Sdl"] = {index = {
 		stations = {}, boundaries = {}, exits = {}, exitsToEntranceSemaphores = {},
 		tracks = {D1 = {stationID = "Kotuń", tiles = {}}, ItA = {shuntTarget = {}, tiles = {}}, line = {tiles = {}}},
+		switches = {Kot_1ab = {trackID = "D1"}, Kot_2 = {trackID = "line"}, Sdl_3 = {trackID = "line"}},
 	}},
 }
 local list = {"Kot", "Kot-Sdl"}
@@ -44,6 +46,13 @@ T.test("the station of a track is found on any schematic it is on", function()
 	assert(index:getStationForTrack("D1") == "Kotuń", "the track belongs to the station only on the second schematic")
 	assert(index:getStationForTrack("line") == nil)
 	assert(index:getStationForTrack("nowhere") == nil)
+end)
+
+T.test("the track of a switch is the one on the first schematic it is drawn on, or none", function()
+	assert(index:getSwitchTrack("Kot_1ab") == "D1" and index:getSwitchTrack("Kot_1cd") == "D1", "both switches of a double switch")
+	assert(index:getSwitchTrack("Sdl_3") == "line")
+	assert(index:getSwitchTrack("Kot_2") == nil, "drawn without a track on the first schematic")
+	assert(index:getSwitchTrack("nowhere") == nil)
 end)
 
 T.test("the schematic of a station", function()
