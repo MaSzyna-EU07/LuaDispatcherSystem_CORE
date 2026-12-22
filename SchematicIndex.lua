@@ -235,9 +235,11 @@ function SchematicIndex:indexStation(tile)
 		if tile.stationPlatform then
 			stationData.platforms[tile.stationTrack] = tile.stationPlatform
 		end
-		for i, model in ipairs(tile.stationBoards or {}) do
-			stationData.boards[tile.stationTrack] = stationData.boards[tile.stationTrack] or {}
-			table.insert(stationData.boards[tile.stationTrack], model)
+		if tile.stationBoards then
+			for i, model in ipairs(tile.stationBoards) do
+				stationData.boards[tile.stationTrack] = stationData.boards[tile.stationTrack] or {}
+				table.insert(stationData.boards[tile.stationTrack], model)
+			end
 		end
 	end
 	self.stations[tile.stationName] = stationData

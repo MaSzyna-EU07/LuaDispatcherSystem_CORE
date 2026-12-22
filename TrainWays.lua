@@ -252,10 +252,12 @@ function TrainWays.getReversalStops(timetable)
 		end
 	end
 	local path = schematic and TrainWays.getMapPath(timetable, schematic, nil)
-	for i, node in ipairs(path or {}) do
-		local stop = node.waypoint and node.waypoint.lastStop
-		if node.reverses and node.exitIn and stop then
-			stops[stop] = true
+	if path then
+		for i, node in ipairs(path) do
+			local stop = node.waypoint and node.waypoint.lastStop
+			if node.reverses and node.exitIn and stop then
+				stops[stop] = true
+			end
 		end
 	end
 	return stops

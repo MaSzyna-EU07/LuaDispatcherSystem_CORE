@@ -425,16 +425,18 @@ end
 ---@return string?, boolean
 function MapPathfinder:pickTargetExit(schematic, exitIn, at)
 	local best, bestCost, bestReverses = nil, math.huge, false
-	for i, exitOut in ipairs(self.targetExits or {}) do
-		local tile = schematic.index:getExit(exitOut)
-		local passable, reverses = false, false
-		if tile and isExitUsable(tile, schematic) then
-			passable, reverses = self:canPassSchematic(schematic, exitIn, exitOut, at)
-		end
-		if passable then
-			local cost = self:getWayCost(schematic, exitIn, exitOut, reverses) + (reverses and self:getDirectionChangeCost(exitIn, at) or 0)
-			if cost < bestCost then
-				best, bestCost, bestReverses = exitOut, cost, reverses
+	if self.targetExits then
+		for i, exitOut in ipairs(self.targetExits) do
+			local tile = schematic.index:getExit(exitOut)
+			local passable, reverses = false, false
+			if tile and isExitUsable(tile, schematic) then
+				passable, reverses = self:canPassSchematic(schematic, exitIn, exitOut, at)
+			end
+			if passable then
+				local cost = self:getWayCost(schematic, exitIn, exitOut, reverses) + (reverses and self:getDirectionChangeCost(exitIn, at) or 0)
+				if cost < bestCost then
+					best, bestCost, bestReverses = exitOut, cost, reverses
+				end
 			end
 		end
 	end
@@ -574,11 +576,13 @@ function MapPathfinder:canReverseAt(schematic, waypoint, tileIn, tileOut)
 		cache[key] = false
 		for i, name in ipairs(waypoint.names) do
 			local station = schematic.index.stations[name]
-			for j, trackName in ipairs(Utils.tableGetSortedKeys(station and station.tracks or {})) do
-				local tile = station.tracks[trackName]
-				local canGetOn = not cache[key] and schematic:doesPathExist({tileIn, tile}, self.mode, nil, nil, self.electrified)
-				if canGetOn and schematic:doesPathExist({tile, tileOut}, self.mode, nil, nil, self.electrified) then
-					cache[key] = true
+			if station then
+				for j, trackName in ipairs(Utils.tableGetSortedKeys(station.tracks)) do
+					local tile = station.tracks[trackName]
+					local canGetOn = not cache[key] and schematic:doesPathExist({tileIn, tile}, self.mode, nil, nil, self.electrified)
+					if canGetOn and schematic:doesPathExist({tile, tileOut}, self.mode, nil, nil, self.electrified) then
+						cache[key] = true
+					end
 				end
 			end
 		end

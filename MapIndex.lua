@@ -137,18 +137,22 @@ function MapIndex:generate(schematics)
 			for j, exitID in ipairs(Utils.tableGetSortedKeys(index.exits)) do
 				local tile = index.exits[exitID]
 				if tile:isSceneryEnd() and tile.sceneryEndOut then
-					for k, station in ipairs(tile.sceneryEndStations or {}) do
-						self.sceneryEnds[station] = self.sceneryEnds[station] or {}
-						table.insert(self.sceneryEnds[station], tile)
+					if tile.sceneryEndStations then
+						for k, station in ipairs(tile.sceneryEndStations) do
+							self.sceneryEnds[station] = self.sceneryEnds[station] or {}
+							table.insert(self.sceneryEnds[station], tile)
+						end
 					end
 				end
 				if tile:isSceneryEnd() and tile.sceneryEndIn then
 					local behind = {}
-					for k, station in ipairs(tile.sceneryEndStations or {}) do
-						behind[station] = true
-					end
-					for k, station in ipairs(tile.sceneryEndStations or {}) do
-						self.sceneryEntryStations[station] = self.sceneryEntryStations[station] or behind
+					if tile.sceneryEndStations then
+						for k, station in ipairs(tile.sceneryEndStations) do
+							behind[station] = true
+						end
+						for k, station in ipairs(tile.sceneryEndStations) do
+							self.sceneryEntryStations[station] = self.sceneryEntryStations[station] or behind
+						end
 					end
 				end
 			end
@@ -415,11 +419,13 @@ function MapIndex:getWays(name)
 		return self.stopWays[name]
 	end
 	local ways = {}
-	for i, tile in ipairs(self.stopTiles[name] or {}) do
-		for j, dir in ipairs(tile:getTrackDirections()) do
-			local way = self:followWay(name, tile, dir)
-			if next(way) then
-				table.insert(ways, way)
+	if self.stopTiles[name] then
+		for i, tile in ipairs(self.stopTiles[name]) do
+			for j, dir in ipairs(tile:getTrackDirections()) do
+				local way = self:followWay(name, tile, dir)
+				if next(way) then
+					table.insert(ways, way)
+				end
 			end
 		end
 	end
@@ -470,8 +476,10 @@ function MapIndex:followWay(name, start, startDir)
 			if tile:isExitPoint() and tile:getWarpExitDirection() ~= state.dir then
 				if tile:isSceneryEnd() then
 					-- Out of the scenery: the stations behind it, in their order.
-					for k, behind in ipairs(tile.sceneryEndStations or {}) do
-						record(behind, distance + k)
+					if tile.sceneryEndStations then
+						for k, behind in ipairs(tile.sceneryEndStations) do
+							record(behind, distance + k)
+						end
 					end
 				else
 					local destination = tile:getWarpDestination()

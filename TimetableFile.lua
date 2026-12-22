@@ -1627,10 +1627,12 @@ local function encodeValue(value, order, indent, nested)
 		return "[\n" .. table.concat(items, ",\n") .. "\n" .. indent .. "]"
 	end
 	local keys, seen = {}, {}
-	for i, key in ipairs(order or {}) do
-		if value[key] ~= nil then
-			table.insert(keys, key)
-			seen[key] = true
+	if order then
+		for i, key in ipairs(order) do
+			if value[key] ~= nil then
+				table.insert(keys, key)
+				seen[key] = true
+			end
 		end
 	end
 	local rest = {}

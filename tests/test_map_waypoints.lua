@@ -105,12 +105,14 @@ end
 ---@return string
 local function route(path)
 	local list = {}
-	for i, node in ipairs(path or {}) do
-		local nextNode = path and path[i + 1]
-		local exitTile = node.exitOut and node.schematic.index:getExit(node.exitOut)
-		local destination = exitTile and exitTile:getWarpDestination()
-		local broken = nextNode and not (destination and destination.schematic == nextNode.schematic and destination.warpID == nextNode.exitIn)
-		table.insert(list, node.schematic.shortcut .. (node.reverses and "<" or "") .. (broken and "?" or ""))
+	if path then
+		for i, node in ipairs(path) do
+			local nextNode = path and path[i + 1]
+			local exitTile = node.exitOut and node.schematic.index:getExit(node.exitOut)
+			local destination = exitTile and exitTile:getWarpDestination()
+			local broken = nextNode and not (destination and destination.schematic == nextNode.schematic and destination.warpID == nextNode.exitIn)
+			table.insert(list, node.schematic.shortcut .. (node.reverses and "<" or "") .. (broken and "?" or ""))
+		end
 	end
 	return table.concat(list, " ")
 end
