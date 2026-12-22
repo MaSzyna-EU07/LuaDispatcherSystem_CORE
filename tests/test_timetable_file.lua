@@ -464,14 +464,12 @@ T.test("the groups of cars going on with the locomotive and the ones left behind
 	data.circulations[2].start.trainset = namedTrainset("B10-7")
 	problems = texts(TimetableFile.check(data))
 	assert(problems:find("Circulation G1: its trainset and the one of circulation L, starting together with it, cannot both be given", 1, true), problems)
-	-- A group coming from another train: taken at the first station, as the locomotive brings the others; but not from two.
+	-- Groups coming from other trains: taken at the first station, as the locomotive brings the others, also from two.
 	data.circulations[4].timetables = {"R9", "R1", "R4"}
-	problems = texts(TimetableFile.check(data))
-	assert(not problems:find("does not work yet", 1, true), problems)
 	data.timetables.R8 = timetable("A", "B", "08:00")
 	data.circulations[3].timetables = {"R8", "R1", "R3"}
 	problems = texts(TimetableFile.check(data))
-	assert(problems:find("timetable R1 takes groups of cars from different trains or starts at one station", 1, true), problems)
+	assert(not problems:find("different trains", 1, true) and not problems:find("does not work yet", 1, true), problems)
 end)
 
 T.test("a group of cars joins a train on its way where its previous timetable ends, or at the first station, taken from another track", function()
@@ -507,9 +505,11 @@ T.test("a group of cars joins a train on its way where its previous timetable en
 	end
 	local _, atEnd, joins = TimetableFile.findSplits(data.timetables, "R1", nil, list)
 	assert(#joins == 1 and joins[1].index == 2 and joins[1].groups[1].id == "G2" and #atEnd.staying == 3)
-	local atStart = TimetableFile.findStartJoins(data.timetables, "R1", "start T", list)
-	assert(#atStart == 1 and atStart[1].circulation.id == "G3")
-	assert(#TimetableFile.findStartJoins(data.timetables, "R1", "start W", list) == 0, "the locomotive comes alone")
+	local atStart, first = TimetableFile.findStartJoins(data.timetables, "R1", "start T", list)
+	assert(#atStart == 1 and atStart[1].circulation.id == "G3" and first == nil)
+	-- The locomotive comes alone: to G1, and then G3 joins (G2 joins on the way); both end with R1, in the order of the file.
+	atStart, first = TimetableFile.findStartJoins(data.timetables, "R1", "start W", list)
+	assert(#atStart == 1 and atStart[1].circulation.id == "G3" and first == "start T", "the locomotive comes alone: " .. tostring(first))
 	-- Taken from the track of the train itself, and where it does not stop.
 	p1.stations[3].track = "1"
 	r1.stations[2].track = "1"
@@ -527,12 +527,23 @@ T.test("a group of cars joins a train on its way where its previous timetable en
 	p2.stations[3].track = "4"
 	local function stationOf(trackID) return trackID == "M5" and "Mid" or nil end
 	assert(texts(TimetableFile.check(data, {getStationForTrack = stationOf})) == "", texts(TimetableFile.check(data, {getStationForTrack = stationOf})))
-	problems = texts(TimetableFile.check(data))
-	assert(problems:find("timetable R1 takes groups of cars from different trains or starts at one station", 1, true), "without the map: at the start")
+	-- Without the map, it is taken at the start, as G3 is.
+	assert(texts(TimetableFile.check(data)) == "", texts(TimetableFile.check(data)))
 	-- Starting there together with the locomotive, in its train: not a join.
 	local locomotive = {circulation = {start = {track = "M5"}}, index = 1}
 	assert(TimetableFile.getGroupStartStation(data.circulations[3], 1, locomotive, stationOf) == nil)
 	assert(TimetableFile.getGroupStartStation(data.circulations[3], 1, data.circulations[1] and {circulation = data.circulations[1], index = 1}, stationOf) == "Mid")
+end)
+
+T.test("the groups of cars are taken in the order they leave the train: the ones leaving first are taken first, to be at its end", function()
+	-- R1 A → Mid → B. From "x": a group going on with the locomotive to R2; from "y": one left at Mid for M1; from "z" and "w": ones ending with R1.
+	local r1 = timetable("A", "B", "10:00")
+	local timetables = {R1 = r1, R2 = timetable("B", "C", "11:00"), M1 = timetable("Mid", "C", "10:30")}
+	local groups = {{origin = "x", next = "R2"}, {origin = "z"}, {origin = "y", next = "M1"}, {origin = "w"}, {origin = "x"}}
+	assert(table.concat(TimetableFile.orderOrigins(timetables, "R1", "R2", groups), ",") == "y,x,z,w", "x leaves as early as its group ending with R1, and comes first of those in the list")
+	groups[5] = nil
+	assert(table.concat(TimetableFile.orderOrigins(timetables, "R1", "R2", groups), ",") == "y,z,w,x")
+	assert(table.concat(TimetableFile.orderOrigins(timetables, "R1", nil, groups), ",") == "y,x,z,w", "without the next timetable of the locomotive, x ends too")
 end)
 
 T.test("a group of cars is left on the way of its train where its next timetable starts, and the train goes on with the other groups", function()

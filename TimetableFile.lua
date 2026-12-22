@@ -241,30 +241,85 @@ end
 function TimetableFile.getOrigin(circulation, index)
 	local timetables = Utils.asTable(circulation.timetables)
 	if index > 1 then
-		return "timetable " .. tostring(timetables[index - 1])
+		return TimetableFile.getTimetableOrigin(tostring(timetables[index - 1]))
 	end
 	return "start " .. tostring(Utils.asTable(circulation.start).track)
 end
 
+---Returns where the groups of cars left by the train of the given timetable come from to their next timetable, see `TimetableFile.getOrigin()`.
+---@param number string The number of the timetable.
+---@return string
+function TimetableFile.getTimetableOrigin(number)
+	return "timetable " .. number
+end
+
+---Returns where the given groups of cars of the train of the given timetable come from (see `TimetableFile.getOrigin()`), each once, in the order
+---they are taken by the train, one after another, each between its locomotive and the ones before: the ones whose groups leave the train first,
+---on its way (see `TimetableFile.findLeaveStation()`), then at its end, and then the ones going on with the locomotive, so that the groups
+---leaving first are at the end of the train, where they are left from (see `TimetableFile.splitGroups()`). The groups from one place leave
+---as early as the first of them; with the same, in the order of the given groups.
+---@param timetables table<string, table> The data of the timetables, by their numbers.
+---@param number string The number of the timetable.
+---@param locoNext string? The next timetable of the locomotive, if it has one.
+---@param groups {circulation: table, next: string?, origin: string}[] The groups, each with its next timetable, if it has one, and where it comes from.
+---@return string[]
+function TimetableFile.orderOrigins(timetables, number, locoNext, groups)
+	local count = #Utils.asTable(Utils.asTable(timetables[number]).stations)
+	local ranks, origins = {}, {}
+	for i, group in ipairs(groups) do
+		local rank = group.next and TimetableFile.findLeaveStation(timetables[number], timetables[group.next]) or nil
+		if not rank then
+			rank = (locoNext and group.next == locoNext) and count + 1 or count
+		end
+		if not ranks[group.origin] then
+			table.insert(origins, group.origin)
+		end
+		ranks[group.origin] = math.min(ranks[group.origin] or rank, rank)
+	end
+	local places = {}
+	for i, origin in ipairs(origins) do
+		places[origin] = i
+	end
+	table.sort(origins, function(a, b)
+		if ranks[a] ~= ranks[b] then
+			return ranks[a] < ranks[b]
+		end
+		return places[a] < places[b]
+	end)
+	return origins
+end
+
 ---Returns the groups of cars of the given timetable which join its train at its first station (see `TimetableFile.getOrigin()`): the ones
 ---coming from elsewhere than its locomotive, which brings the others, and not joining it on the way (see `TimetableFile.findJoinStation()`),
----each with where it comes from. Returns none if the locomotive brings no group: it comes alone to the cars then (see `LocoChange`).
+---each with where it comes from. A locomotive bringing no group comes alone to the cars of the place taken first (see `LocoChange`,
+---`TimetableFile.orderOrigins()`), which is returned too: those do not join, and the others do.
 ---@param timetables table<string, table> The data of the timetables, by their numbers.
 ---@param number string The number of the timetable.
 ---@param locoOrigin string? Where the locomotive comes from, see `TimetableFile.getOrigin()`.
----@param groups {circulation: table, previous: string?, startStation: string?, origin: string}[] The groups, each with its previous timetable
----or the station it starts at, and where it comes from.
----@return {circulation: table, previous: string?, startStation: string?, origin: string}[]
-function TimetableFile.findStartJoins(timetables, number, locoOrigin, groups)
-	local joins, brought = {}, false
+---@param groups {circulation: table, next: string?, previous: string?, startStation: string?, origin: string}[] The groups, each with its next
+---and its previous timetable, if it has them, or the station it starts at, and where it comes from.
+---@param locoNext string? The next timetable of the locomotive, if it has one.
+---@return {circulation: table, previous: string?, startStation: string?, origin: string}[], string?
+function TimetableFile.findStartJoins(timetables, number, locoOrigin, groups, locoNext)
+	local atStart, brought = {}, false
 	for i, group in ipairs(groups) do
 		if group.origin == locoOrigin then
 			brought = true
 		elseif not TimetableFile.findGroupJoin(timetables, number, group) then
+			table.insert(atStart, group)
+		end
+	end
+	if brought then
+		return atStart, nil
+	end
+	local first = TimetableFile.orderOrigins(timetables, number, locoNext, atStart)[1]
+	local joins = {}
+	for i, group in ipairs(atStart) do
+		if group.origin ~= first then
 			table.insert(joins, group)
 		end
 	end
-	return brought and joins or {}
+	return joins, first
 end
 
 ---@alias TimetableSplit {index: integer?, going: table[], staying: table[], stayingNext: string?, mixed: boolean}
@@ -1129,9 +1184,8 @@ end
 
 ---Adds to the given list what is wrong with the groups of cars of the timetables of the given data of the file (see `TimetableFile.findSplits()`):
 ---the groups left behind, at the end or at a station on the way, going on to different timetables, a group going on with the locomotive whose
----vehicles are not known (see `TimetableFile.getGroupVehicles()`), as the locomotive keeps it by them, and the groups of a timetable joining
----its train at one station (see `TimetableFile.findStartJoins()`, `TimetableFile.findJoinStation()`) from different trains or starts, as one
----is taken there only, and a group joining at the first station on the track of the train. A group starting on a track joins its first timetable
+---vehicles are not known (see `TimetableFile.getGroupVehicles()`), as the locomotive keeps it by them, and a group joining its train
+---at the first station (see `TimetableFile.findStartJoins()`) on the track of the train. A group starting on a track joins its first timetable
 ---on the way at the station of that track, if the given function tells it (see `TimetableFile.findJoinStation()`).
 ---@param data table The data of the file.
 ---@param problems Message[] The list.
@@ -1161,22 +1215,9 @@ function TimetableFile.checkGroups(data, problems, getStationForTrack)
 			table.insert(list, {circulation = place.circulation, next = numbers[place.index + 1], previous = numbers[place.index - 1], startStation = startStation,
 				origin = TimetableFile.getOrigin(place.circulation, place.index)})
 		end
-		-- Joining at the first station, or else, with the locomotive coming alone, all coming from one train or start.
 		local locoOrigin = locomotive and TimetableFile.getOrigin(locomotive.circulation, locomotive.index) or nil
-		local atStart = TimetableFile.findStartJoins(timetables, number, locoOrigin, list)
-		local origins, first = {}, nil
-		for j, group in ipairs(#atStart > 0 and atStart or list) do
-			if not TimetableFile.findGroupJoin(timetables, number, group) then
-				origins[group.origin] = origins[group.origin] or group.circulation
-				first = first or group.origin
-			end
-		end
-		for j, origin in ipairs(Utils.tableGetSortedKeys(origins)) do
-			if origin ~= first then
-				table.insert(problems, Message("circulations.problem", {circulation = tostring(origins[origin].id),
-					problem = Message("circulations.joinNotSupported", {train = number})}))
-			end
-		end
+		local locoNext = locomotive and Utils.asTable(locomotive.circulation.timetables)[locomotive.index + 1] or nil
+		local atStart = TimetableFile.findStartJoins(timetables, number, locoOrigin, list, locoNext)
 		local firstStation = Utils.asTable(Utils.asTable(timetables[number]).stations)[1]
 		for j, group in ipairs(atStart) do
 			local waits = group.previous and Utils.asTable(Utils.asTable(timetables[group.previous]).stations) or nil
@@ -1188,24 +1229,7 @@ function TimetableFile.checkGroups(data, problems, getStationForTrack)
 					previous = tostring(group.previous or group.origin), track = tostring(own)})}))
 			end
 		end
-		local locoNext = locomotive and Utils.asTable(locomotive.circulation.timetables)[locomotive.index + 1] or nil
-		local splits, atEnd, joins = TimetableFile.findSplits(timetables, number, locoNext, list)
-		-- One train or start for each station on the way.
-		for j, join in ipairs(joins) do
-			local from = {}
-			for k, group in ipairs(list) do
-				for l, circulation in ipairs(join.groups) do
-					if group.circulation == circulation then
-						from[group.origin] = from[group.origin] or circulation
-					end
-				end
-			end
-			local keys = Utils.tableGetSortedKeys(from)
-			for k = 2, #keys do
-				table.insert(problems, Message("circulations.problem", {circulation = tostring(from[keys[k]].id),
-					problem = Message("circulations.joinNotSupported", {train = number})}))
-			end
-		end
+		local splits, atEnd = TimetableFile.findSplits(timetables, number, locoNext, list)
 		table.insert(splits, atEnd)
 		for j, split in ipairs(splits) do
 			-- On the way, or at the end.
