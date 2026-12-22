@@ -13,6 +13,8 @@ local DirUtils = require("lua.core.Utils.DirUtils")
 ---@field tracks table<string, Tile>
 ---The platform of each station track which has one, by the number of the track.
 ---@field platforms table<string, string>
+---The same tracks with their platforms, in the order of their numbers, see `SchematicIndex:indexStationTracks()`.
+---@field trackList StationTrack[]
 ---The names of the models of the platform boards of each station track which has them (`Tile.stationBoards`), by the number of the track,
 ---from all of its tiles.
 ---@field boards table<string, string[]>
@@ -21,6 +23,10 @@ local DirUtils = require("lua.core.Utils.DirUtils")
 ---Whether any of those tiles has the number of a track of a station (`Tile.stationTrack`), also one without a track ID. The name is a station
 ---then, otherwise a halt, see `MapIndex:getStopKind()`.
 ---@field hasStationTrack boolean
+
+---A track of a station on a schematic: the name of the station, the number of the track (`Tile.stationTrack`), its tile, and its platform,
+---if it has one.
+---@alias StationTrack {station: string, number: string, tile: Tile, platform: string?}
 
 ---What is known about the way between two exits of a schematic (see `SchematicIndex:generateRoutingInfo()`), which the train enters
 ---through the first one, from its entrance semaphore on.
@@ -93,6 +99,9 @@ function SchematicIndex:new(schematic)
 	---The stations and the halts on this schematic, by their names (`Tile.stationName`), see `StationIndexData`.
 	---@type table<string, StationIndexData>
 	self.stations = {}
+	---The tracks of all the stations, in the order of the names of the stations and of the numbers of their tracks, see `:indexStationTracks()`.
+	---@type StationTrack[]
+	self.stationTracks = {}
 	---@alias NeighborSchematicIndexData {exits: string[]}
 	---@type table<string, NeighborSchematicIndexData>
 	self.neighborSchematics = {}
@@ -135,6 +144,7 @@ function SchematicIndex:generateIndex()
 		self:indexExit(tile)
 		self:indexStation(tile)
 	end)
+	self:indexStationTracks()
 	self:generateBoundaries()
 	self:checkExits()
 	-- Also, generate routing information.
@@ -224,7 +234,7 @@ function SchematicIndex:indexStation(tile)
 		return
 	end
 	---@type StationIndexData
-	local stationData = self.stations[tile.stationName] or {tracks = {}, platforms = {}, boards = {}, tiles = {}, hasStationTrack = false}
+	local stationData = self.stations[tile.stationName] or {tracks = {}, platforms = {}, trackList = {}, boards = {}, tiles = {}, hasStationTrack = false}
 	table.insert(stationData.tiles, tile)
 	stationData.hasStationTrack = stationData.hasStationTrack or tile.stationTrack ~= nil
 	if tile.stationTrack and not tile.trackID then
@@ -243,6 +253,20 @@ function SchematicIndex:indexStation(tile)
 		end
 	end
 	self.stations[tile.stationName] = stationData
+end
+
+---Makes the lists of the tracks of the stations in their order (see `:getStationTracks()`), once all the stations have been indexed.
+function SchematicIndex:indexStationTracks()
+	self.stationTracks = {}
+	for i, name in ipairs(Utils.tableGetSortedKeys(self.stations)) do
+		local station = self.stations[name]
+		station.trackList = {}
+		for j, number in ipairs(Utils.tableGetSortedKeys(station.tracks)) do
+			local track = {station = name, number = number, tile = station.tracks[number], platform = station.platforms[number]}
+			table.insert(station.trackList, track)
+			table.insert(self.stationTracks, track)
+		end
+	end
 end
 
 ---Reports the exits whose arrow does not continue the track they are on, as the trains coming through them are not seen and cannot be followed
@@ -626,6 +650,29 @@ end
 ---@return TrackIndexData?
 function SchematicIndex:getTrack(name)
 	return self.tracks[name]
+end
+
+---Returns the tracks of the given station on this schematic, in the order of their numbers, or, with no station given, the ones of all
+---the stations, in the order of the names of the stations. Returns an empty list for a station which is not on this schematic.
+---The list is the one of this index (see `:indexStationTracks()`), so it must not be changed.
+---@param name string? The name of the station.
+---@return StationTrack[]
+function SchematicIndex:getStationTracks(name)
+	if not name then
+		return self.stationTracks
+	end
+	local station = self.stations[name]
+	return station and station.trackList or {}
+end
+
+---Returns the tile of the given track of the given station on this schematic, or `nil` if there is none, or no track is given,
+---e.g. as a timetable gives none.
+---@param name string The name of the station.
+---@param number string? The number of the track.
+---@return Tile?
+function SchematicIndex:getStationTile(name, number)
+	local data = self.stations[name]
+	return data and number and data.tracks[number] or nil
 end
 
 ---Returns how far apart two tracks are drawn on this schematic: the shortest distance between their tiles, in tiles.

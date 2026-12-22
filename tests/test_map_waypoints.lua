@@ -1,6 +1,7 @@
 -- The way of a train through the map leads through the stations of its timetable on the map (`TrainWays.getWaypoints()`,
 -- `MapPathfinder:setWaypoints()`), changing its direction at them where it has to, on a map of fake schematics.
 local T = dofile("lua/core/tests/helper.lua")
+local SchematicIndex = require("lua.core.SchematicIndex")
 local Tile = require("lua.core.Tile")
 local Time = require("lua.core.Time")
 local Timetable = require("lua.core.Timetable")
@@ -38,17 +39,18 @@ local function schematic(shortcut, exits, through, station)
 	end
 	local stations = {}
 	if station then
-		stations[shortcut] = {tracks = {["1"] = {trackID = shortcut .. "1", stationName = shortcut, stationTrack = "1"}}}
+		stations[shortcut] = {tracks = {["1"] = {trackID = shortcut .. "1", stationName = shortcut, stationTrack = "1"}}, platforms = {}}
 		stationSchematics[shortcut] = grid
 	end
-	grid.index = {
+	grid.index = setmetatable({
 		hasControllableSemaphores = station == true,
 		stations = stations,
 		getExits = function() return exitTiles end,
 		getExit = function(_, id) return exitTiles[id] end,
 		assertGetRoutingInfo = function(_, a, b) return {traversable = direct[a .. ">" .. b] == true, speeds = {}} end,
 		getRoutingInfo = function(_, a, b) return {traversable = direct[a .. ">" .. b] == true, speeds = {}, semaphores = 1, km = 1.3} end,
-	}
+	}, {__index = SchematicIndex})
+	grid.index:indexStationTracks()
 	grid.doesPathExist = function() return true end
 	schematics[shortcut] = grid
 	return grid --[[@as Schematic]]

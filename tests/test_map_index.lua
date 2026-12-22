@@ -95,4 +95,23 @@ T.test("a name with a track of a station is a station, the others are halts, and
 	assert(map.schematicStations[withHalt] == "X", "a station with no track of it there, but a station on another schematic, with a halt")
 end)
 
+T.test("the tracks of a station are given in the order of their numbers, with their platforms, and the ones of all the stations by their names", function()
+	local SchematicIndex = require("lua.core.SchematicIndex")
+	local a1, a2, b1 = {trackID = "a1"}, {trackID = "a2"}, {trackID = "b1"}
+	local index = setmetatable({stations = {
+		B = {tracks = {["1"] = b1}, platforms = {}},
+		A = {tracks = {["2"] = a2, ["1"] = a1}, platforms = {["2"] = "II"}},
+	}}, {__index = SchematicIndex})
+	index:indexStationTracks()
+	local tracks = index:getStationTracks("A")
+	assert(#tracks == 2 and tracks[1].tile == a1 and tracks[1].number == "1" and tracks[1].platform == nil)
+	assert(tracks[2].tile == a2 and tracks[2].platform == "II" and tracks[2].station == "A")
+	tracks = index:getStationTracks()
+	assert(#tracks == 3 and tracks[1].tile == a1 and tracks[3].tile == b1 and tracks[3].station == "B")
+	assert(index:getStationTracks() == tracks, "the list made while indexing")
+	assert(#index:getStationTracks("C") == 0, "no such station")
+	assert(index:getStationTile("A", "2") == a2 and index:getStationTile("A", "3") == nil and index:getStationTile("A") == nil)
+	assert(index:getStationTile("C", "1") == nil)
+end)
+
 T.finish()

@@ -8,7 +8,7 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---
 ---The server writes what happens in the simulation to its log file (`.dsl`) in a binary protocol, and the client reads it.
 ---A log file starts with `Protocol.HEADER` and the four bytes of `Protocol.VERSION`. Then the messages follow, each one
----being an opcode (`Protocol.Op`) and its parameters. The messages do not carry their length, so both sides must agree on
+---being an opcode (`Protocol.Op`) and its parameters (`Protocol.MESSAGES`). The messages do not carry their length, so both sides must agree on
 ---the parameters of each opcode exactly. Integers are big-endian. Object IDs take 2 bytes, and 0 means no object.
 ---Texts end with a `0x00` byte. Times take 3 bytes (see `Protocol.encodeTime()`).
 ---
@@ -74,7 +74,7 @@ local NotificationColor = require("lua.core.Enums.NotificationColor")
 ---separated by spaces. The tokens of the values which both sides need are in `Protocol.Command`.
 ---
 ---This module holds the constants and the encoding of the values, so that the server and the client cannot drift apart.
----Writing and reading the messages and the commands stays with each of them.
+---Writing and reading the messages, by their parameters in `Protocol.MESSAGES`, and the commands stays with each of them.
 local Protocol = {}
 
 ---The first four bytes of each log file.
@@ -147,6 +147,133 @@ Protocol.Op = {
 	INIT_TIMETABLE = 0xF7,
 	INIT_SIM_EVENT = 0xF8,
 	NEXT_TICK = 0xFF,
+}
+
+---The type of a parameter of a message: `"id"` is the ID of an object (2 bytes, `Protocol.NO_ID` for none), `"byte"` a number from 0 to 255,
+---`"time"` a time (3 bytes, see `Protocol.encodeTime()`), and `"text"` a text ended with a `0x00` byte.
+---@alias ProtocolType "id"|"byte"|"time"|"text"
+
+---The kind of the objects which have IDs in the log file. Each kind has its own IDs.
+---@alias ProtocolKind "schematics"|"tracks"|"switches"|"semaphores"|"blockades"|"vehicles"|"timetables"|"events"
+
+---A parameter of a message: its name, its type, and the kind of its object, if it is an ID.
+---@alias ProtocolParam {name: string, type: ProtocolType, kind: ProtocolKind?}
+
+---How many bytes a parameter of each type takes. A text has no size: it lasts until its `0x00` byte.
+---@type table<ProtocolType, integer>
+Protocol.SIZES = {id = 2, byte = 1, time = 3}
+
+local Op = Protocol.Op
+
+---The opcode which registers an object of each kind: its first parameter is the name of the object, which gets the next ID of its kind, from `1`.
+---@type table<ProtocolKind, ProtocolOp>
+Protocol.INIT_OPS = {
+	schematics = Op.INIT_SCHEMATIC,
+	tracks = Op.INIT_TRACK,
+	switches = Op.INIT_SWITCH,
+	semaphores = Op.INIT_SEMAPHORE,
+	blockades = Op.INIT_BLOCKADE,
+	vehicles = Op.INIT_VEHICLE,
+	timetables = Op.INIT_TIMETABLE,
+	events = Op.INIT_SIM_EVENT,
+}
+
+---The kind of the object which each `INIT_*` message registers, see `Protocol.INIT_OPS`.
+---@type table<ProtocolOp, ProtocolKind>
+Protocol.INIT_KINDS = {}
+for kind, op in pairs(Protocol.INIT_OPS) do
+	Protocol.INIT_KINDS[op] = kind
+end
+
+---@param name string The name.
+---@param kind ProtocolKind The kind of the object.
+---@return ProtocolParam
+local function id(name, kind)
+	return {name = name, type = "id", kind = kind}
+end
+
+---@param name string The name.
+---@return ProtocolParam
+local function byte(name)
+	return {name = name, type = "byte"}
+end
+
+---@param name string The name.
+---@return ProtocolParam
+local function time(name)
+	return {name = name, type = "time"}
+end
+
+---@param name string The name.
+---@return ProtocolParam
+local function text(name)
+	return {name = name, type = "text"}
+end
+
+---The parameters of each message, in their order. The messages do not carry their length, so this is the only place which tells it:
+---the server writes the messages by it, and the client and the tools read them by it.
+---What the values mean is told where they are written, see `Communication` of the server, and by the `encode*` functions of this module.
+---@type table<ProtocolOp, ProtocolParam[]>
+Protocol.MESSAGES = {
+	[Op.PRINT] = {text("message")},
+	[Op.NOTIFY] = {byte("color"), text("message")},
+	[Op.HIGHLIGHT_TILE] = {id("schematicID", "schematics"), byte("x"), byte("y"), byte("type")},
+	[Op.SET_RANDOM_SEED] = {text("seed")},
+	[Op.SET_SIM_TIME] = {time("time")},
+	[Op.SET_TRACK] = {id("trackID", "tracks"), byte("state")},
+	[Op.SET_SWITCH] = {id("switchID", "switches"), byte("state")},
+	[Op.SET_SEMAPHORE] = {id("semaphoreID", "semaphores"), byte("speed"), byte("nextSpeed"), byte("state")},
+	[Op.SET_BLOCKADE] = {id("blockadeID", "blockades"), byte("direction")},
+	[Op.SET_SEMAPHORE_SIGNS] = {id("semaphoreID", "semaphores"), byte("signs")},
+	[Op.SET_BLOCKADE_CLOSED] = {id("blockadeID", "blockades"), byte("closed")},
+	[Op.SET_BLOCKADE_ADMITTED] = {id("blockadeID", "blockades"), text("trains")},
+	[Op.SET_BLOCKADE_QUEUE] = {id("blockadeID", "blockades"), text("trains")},
+	[Op.SET_TRACK_RESERVATION] = {id("trackID", "tracks"), id("semaphoreID", "semaphores")},
+	[Op.INC_TRACK_VEHICLE] = {id("trackID", "tracks"), id("vehicleID", "vehicles")},
+	[Op.DEC_TRACK_VEHICLE] = {id("trackID", "tracks"), id("vehicleID", "vehicles")},
+	[Op.SET_TIMETABLE] = {id("timetableID", "timetables"), text("category"), text("name"), text("line"), byte("stopCount")},
+	[Op.SET_TIMETABLE_STOP] = {id("timetableID", "timetables"), byte("index"), text("name"), text("track"), time("arrival"), time("departure"), byte("speed"), text("km"), byte("tracks")},
+	[Op.SET_TIMETABLE_STOP_PROGRESS] = {id("timetableID", "timetables"), byte("index"), time("arrivalAct"), time("departureAct")},
+	[Op.SET_TIMETABLE_CURRENT_STOP] = {id("timetableID", "timetables"), byte("index")},
+	[Op.SET_VEHICLE_TIMETABLE] = {id("vehicleID", "vehicles"), id("timetableID", "timetables")},
+	[Op.SET_TRAIN_CONSIST] = {id("timetableID", "timetables"), text("vehicles"), text("length")},
+	[Op.SET_TRAIN_STATUS] = {id("timetableID", "timetables"), text("schematic"), byte("entered"), byte("reason"), text("by"), time("time"), time("since")},
+	[Op.SET_SHUNTING_PROGRAM] = {text("id"), text("locomotive"), byte("state"), byte("index"), byte("count"), byte("reason"), byte("flags"), text("by"), time("time"), time("since")},
+	[Op.SET_SHUNTING_TASKS] = {text("id"), text("json")},
+	[Op.SET_TRACK_HOLD] = {id("trackID", "tracks"), byte("holder"), text("id"), byte("reason")},
+	[Op.SIM_EVENT] = {id("eventID", "events"), id("vehicleID", "vehicles"), byte("fromScenery")},
+	[Op.SCENERY_SCRIPT_RESUMED] = {},
+	[Op.CLIENT_COMMAND] = {text("command")},
+	[Op.SIM_VEHICLE_NAME] = {id("vehicleID", "vehicles"), text("name")},
+	[Op.SIM_MEMCELL_VALUE] = {text("name"), text("str"), text("num1"), text("num2")},
+	[Op.SIM_EVENT_EXISTS] = {text("name"), byte("exists")},
+	[Op.SIM_EVENT_END] = {},
+	[Op.SIM_PROJECT_FILE] = {text("path"), text("contents")},
+	[Op.SCENERY_CALLBACK] = {text("name")},
+	[Op.SCENERY_CALLBACK_END] = {},
+	[Op.SIM_VEHICLE_SCENERY_NAME] = {id("vehicleID", "vehicles"), text("name")},
+	[Op.SIM_VEHICLE_DATA] = {id("vehicleID", "vehicles"), text("length"), text("engineType")},
+	[Op.SIM_VEHICLE_COUPLER] = {id("vehicleID", "vehicles"), byte("end"), id("otherID", "vehicles"), byte("otherEnd"), text("couplings")},
+	[Op.SIM_VEHICLE_CABS] = {id("vehicleID", "vehicles"), byte("cabs"), byte("occupied")},
+	[Op.SIM_VEHICLE_NEXT_ISOLATED] = {id("vehicleID", "vehicles"), byte("end"), text("name")},
+	[Op.SIM_ISOLATED_LENGTH] = {text("name"), text("length")},
+	[Op.DISPATCH_SIM_EVENT] = {id("eventID", "events"), id("vehicleID", "vehicles"), text("delay")},
+	[Op.SEND_VEHICLE_COMMAND] = {id("vehicleID", "vehicles"), text("str"), text("num1"), text("num2")},
+	[Op.UPDATE_SIM_MEMCELL] = {text("name"), text("str"), text("num1"), text("num2")},
+	[Op.SPAWN_TRAINSET] = {text("trainset")},
+	[Op.WRITE_SIM_FILE] = {text("path"), text("contents")},
+	[Op.SEND_VEHICLE_TIMETABLE] = {id("vehicleID", "vehicles"), text("text"), text("speed"), text("shift")},
+	[Op.SIM_VEHICLE_STANDING] = {id("vehicleID", "vehicles"), byte("standing")},
+	[Op.SET_SIM_MODEL_TEXTURE] = {text("model"), byte("index"), text("texture")},
+	[Op.INIT_SCHEMATIC] = {text("schematicN")},
+	[Op.INIT_TRACK] = {text("trackN")},
+	[Op.INIT_SWITCH] = {text("switchN")},
+	[Op.INIT_SEMAPHORE] = {text("semaphoreN"), byte("type")},
+	[Op.INIT_BLOCKADE] = {text("blockadeN")},
+	[Op.INIT_VEHICLE] = {text("vehicleN")},
+	[Op.INIT_TIMETABLE] = {text("timetableN")},
+	[Op.INIT_SIM_EVENT] = {text("eventN")},
+	[Op.NEXT_TICK] = {},
 }
 
 ---The kinds of the highlights of the tiles (`HIGHLIGHT_TILE`): a short flash to see a tile, or a tile with what keeps a route from being set.

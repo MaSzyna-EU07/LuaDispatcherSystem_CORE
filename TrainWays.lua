@@ -128,16 +128,12 @@ end
 ---@return Tile[], Tile?
 function TrainWays.getFinalTileCandidates(timetable, targetSchematic)
 	local finalEntry = timetable.stations[#timetable.stations]
-	local station = targetSchematic.index.stations[finalEntry.name]
-	if not station then
-		return {}, nil
-	end
-	local preferred = finalEntry.track and station.tracks[finalEntry.track]
+	local index = targetSchematic.index
+	local preferred = index:getStationTile(finalEntry.name, finalEntry.track)
 	local candidates = {preferred}
-	for i, trackName in ipairs(Utils.tableGetSortedKeys(station.tracks)) do
-		local stationTile = station.tracks[trackName]
-		if stationTile ~= preferred then
-			table.insert(candidates, stationTile)
+	for i, track in ipairs(index:getStationTracks(finalEntry.name)) do
+		if track.tile ~= preferred then
+			table.insert(candidates, track.tile)
 		end
 	end
 	return candidates, preferred

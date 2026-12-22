@@ -26,7 +26,7 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `MapIndex.lua` | What the indexes of all schematics tell together: the schematic of each station, the station of each track, the tracks which meet, the ends of the scenery, and the stations and the halts with the stops which may come after each one |
 | `Pathfinder/` | Route search on a schematic and the itineraries it produces, and the search of the ways of the trains through the schematics as a whole (`MapPathfinder.lua`) |
 | `Heap.lua` | A binary heap (priority queue), used by the pathfinder |
-| `Protocol.lua` | The protocols between the server and the client: the binary log file (header, version, opcodes, the encoding of the values) and the tokens of the text commands |
+| `Protocol.lua` | The protocols between the server and the client: the binary log file (header, version, opcodes, the parameters of each message, the encoding of the values) and the tokens of the text commands |
 | `Testing/` | The test cases and their summary (`Test.lua`), and the runner of the test files of a repository and of CORE (`Runner.lua`) |
 | `tests/` | The tests of the shared code, which both repositories run with their own (`luajit tests/run.lua`) |
 

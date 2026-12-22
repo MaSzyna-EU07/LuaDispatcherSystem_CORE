@@ -206,4 +206,21 @@ T.test("before protocol 5.21, a station track was written with the Polish word f
 	assert(Protocol.decodeStationTrack("Warszawa Rembertów\t4", {5, 20, 0, 0xFF}) == nil)
 end)
 
+T.test("each message has its parameters, with names of their own and types which can be read, and each kind of objects its opcode", function()
+	for name, op in pairs(Protocol.Op) do
+		local params = assert(Protocol.MESSAGES[op], name .. " has no parameters")
+		local names = {}
+		for i, param in ipairs(params) do
+			assert(not names[param.name], name .. " has two parameters named " .. param.name)
+			names[param.name] = true
+			assert(param.type == "text" or Protocol.SIZES[param.type], name .. ": unknown type " .. tostring(param.type))
+			assert((param.type == "id") == (Protocol.INIT_OPS[param.kind] ~= nil), name .. ": wrong kind " .. tostring(param.kind))
+		end
+		assert((name:sub(1, 5) == "INIT_") == (Protocol.INIT_KINDS[op] ~= nil), name .. " registers no object")
+	end
+	for kind, op in pairs(Protocol.INIT_OPS) do
+		assert(Protocol.INIT_KINDS[op] == kind and Protocol.MESSAGES[op][1].type == "text", kind)
+	end
+end)
+
 T.finish()

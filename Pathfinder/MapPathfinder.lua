@@ -575,14 +575,10 @@ function MapPathfinder:canReverseAt(schematic, waypoint, tileIn, tileOut)
 	if cache[key] == nil then
 		cache[key] = false
 		for i, name in ipairs(waypoint.names) do
-			local station = schematic.index.stations[name]
-			if station then
-				for j, trackName in ipairs(Utils.tableGetSortedKeys(station.tracks)) do
-					local tile = station.tracks[trackName]
-					local canGetOn = not cache[key] and schematic:doesPathExist({tileIn, tile}, self.mode, nil, nil, self.electrified)
-					if canGetOn and schematic:doesPathExist({tile, tileOut}, self.mode, nil, nil, self.electrified) then
-						cache[key] = true
-					end
+			for j, track in ipairs(schematic.index:getStationTracks(name)) do
+				local canGetOn = not cache[key] and schematic:doesPathExist({tileIn, track.tile}, self.mode, nil, nil, self.electrified)
+				if canGetOn and schematic:doesPathExist({track.tile, tileOut}, self.mode, nil, nil, self.electrified) then
+					cache[key] = true
 				end
 			end
 		end
