@@ -135,16 +135,4 @@ function ObjectsBase:getTrackList()
 	return self.tracks:getList()
 end
 
----Returns a list of switch IDs, sorted alphabetically: in lowercase.
----@return string[]
-function ObjectsBase:getSwitchList()
-	return self.switches:getList()
-end
-
----Returns a list of semaphore IDs, sorted alphabetically: in lowercase.
----@return string[]
-function ObjectsBase:getSemaphoreList()
-	return self.semaphores:getList()
-end
-
 return ObjectsBase

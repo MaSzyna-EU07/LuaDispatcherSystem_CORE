@@ -180,12 +180,7 @@ function Pathfinder:findPath()
 	end
 
 	-- If we've got here, we've found the path !!
-	local path = assert(self:getPath(self.target, self.targetDirFrom), "Could not trace the found path back to the starting tile!")
-	--_Log.write("Path found:", Severity.SUCCESS)
-	for i, node in ipairs(path) do
-		--_Log.write(string.format("    %s: pos=%s,%s dirs=%s,%s", i, node.tile.x, node.tile.y, node.dir1, node.dir2), Severity.SUCCESS)
-	end
-	return path
+	return assert(self:getPath(self.target, self.targetDirFrom), "Could not trace the found path back to the starting tile!")
 end
 
 ---Explores the possibilities for the specified tile entered from the specified direction and registers new entries if anything new is found.
