@@ -635,6 +635,15 @@ function TimetableFile.isStationFieldUsed(field, index, count)
 	return true
 end
 
+---Returns whether the train of the given timetable stops at the station of the given place: at the first and the final one, and where
+---it has a stopping time longer than zero, as a train passes through a station with a stopping time of zero.
+---@param stations table[] The stations of the timetable.
+---@param index integer The place of the station.
+---@return boolean
+function TimetableFile.isStop(stations, index)
+	return index == 1 or index == #stations or (tonumber(stations[index].stopTime) or 0) > 0
+end
+
 ---Returns the arrival and the departure at each station of the given timetable, starting at the given time, as the server sets them
 ---(see `ServerTimetable`): an arrival where the train stops, and at the first and the final station, and a departure at each station but the final one.
 ---The train departs from the first station at the start: the fields which do not count are left out (see `TimetableFile.isStationFieldUsed()`).
@@ -655,6 +664,28 @@ function TimetableFile.getStationTimes(data, start)
 		times[i] = {arrival = arrival, departure = i < count and time or nil}
 	end
 	return times
+end
+
+---Returns the stations of the given timetable, starting at the given time, as the entries of a `Timetable`, with their times
+---(see `TimetableFile.getStationTimes()`).
+---@param data table The timetable data.
+---@param start Time The start.
+---@return TimetableEntry[]
+function TimetableFile.getEntries(data, start)
+	local times = TimetableFile.getStationTimes(data, start)
+	local entries = {}
+	for i, station in ipairs(Utils.asTable(data.stations)) do
+		entries[i] = {
+			name = station.name,
+			track = station.track,
+			speed = tonumber(station.speed),
+			km = station.km,
+			tracks = station.tracks,
+			arrival = times[i].arrival,
+			departure = times[i].departure,
+		}
+	end
+	return entries
 end
 
 ---Returns the given time of day on the day nearest to the given time, so that the times of a timetable can be compared with the actual ones.
@@ -933,8 +964,7 @@ function TimetableFile.checkStationShunting(shunting, index, stations)
 	elseif index == #stations then
 		return Message("timetables.shunting.lastStation")
 	end
-	local stopTime = stations[index].stopTime
-	if index > 1 and not (type(stopTime) == "number" and stopTime > 0) then
+	if not TimetableFile.isStop(stations, index) then
 		return Message("timetables.shunting.noStop")
 	end
 	for i, action in ipairs(shunting) do
@@ -1061,14 +1091,14 @@ function TimetableFile.check(data, options)
 			if leave then
 				-- Left on the way: where the train stops.
 				local station = previous.stations[leave]
-				if not TimetableFile.getStationTimes(previous, Time.hm(0, 0))[leave].arrival then
+				if not TimetableFile.isStop(previous.stations, leave) then
 					problem(Message("circulations.leaveWithoutStop", {train = numbers[j - 1], station = tostring(station.name), next = numbers[j]}))
 				end
 			elseif join then
 				-- Taken on the way: where the train stops, from another track than its own.
 				local station = next.stations[join]
 				local values = {train = numbers[j], station = tostring(station.name), previous = numbers[j - 1]}
-				if not TimetableFile.getStationTimes(next, Time.hm(0, 0))[join].arrival then
+				if not TimetableFile.isStop(next.stations, join) then
 					problem(Message("circulations.joinWithoutStop", values))
 				end
 				local waits = Utils.asTable(last).track
@@ -1337,8 +1367,7 @@ function TimetableFile.findTrainStop(data, station, at)
 	local stations = Utils.asTable(type(data) == "table" and data.stations)
 	for i, entry in ipairs(stations) do
 		if type(entry) == "table" and entry.name == station then
-			local stops = i == 1 or i == #stations or (type(entry.stopTime) == "number" and entry.stopTime > 0)
-			if stops and ((at == "arrival" and i > 1) or (at == "departure" and i < #stations)) then
+			if TimetableFile.isStop(stations, i) and ((at == "arrival" and i > 1) or (at == "departure" and i < #stations)) then
 				return i
 			end
 		end

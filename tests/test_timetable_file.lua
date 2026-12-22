@@ -517,9 +517,13 @@ T.test("a group of cars joins a train on its way where its previous timetable en
 	local problems = texts(TimetableFile.check(data))
 	assert(problems:find("Circulation G2: the group waits for timetable R1 at Mid on track 1, where the train itself stands", 1, true), problems)
 	assert(problems:find("Circulation G3: the group waits for timetable R1 at A on track 1, where the train itself stands", 1, true), problems)
-	r1.stations[2].stopTime = nil
-	problems = texts(TimetableFile.check(data))
-	assert(problems:find("Circulation G2: the group joins timetable R1 at Mid, where P1 ends, but the train does not stop there", 1, true), problems)
+	-- A stopping time of zero is no stop either.
+	for _, stopTime in ipairs({false, 0}) do
+		---@diagnostic disable-next-line: assign-type-mismatch
+		r1.stations[2].stopTime = stopTime or nil
+		problems = texts(TimetableFile.check(data))
+		assert(problems:find("Circulation G2: the group joins timetable R1 at Mid, where P1 ends, but the train does not stop there", 1, true), problems)
+	end
 	-- A group starting on a track at Mid, e.g. put there by a shunting program, joins R1 there, with the map known.
 	r1.stations[2].stopTime = 2
 	assert(TimetableFile.findJoinStation(nil, r1, "Mid") == 2 and TimetableFile.findJoinStation(nil, r1, "A") == nil)
@@ -584,9 +588,12 @@ T.test("a group of cars is left on the way of its train where its next timetable
 	assert(problems:find("Circulation G2: at Mid of timetable R1 the groups left there go on to different timetables (M1, M2), but can wait for one only", 1, true), problems)
 	data.circulations[5], data.circulations[6] = nil, nil
 	-- Not where the train stops, and not for a locomotive.
-	r1.stations[2].stopTime = nil
-	problems = texts(TimetableFile.check(data))
-	assert(problems:find("Circulation G2: the group is left at Mid of timetable R1, where M1 starts, but the train does not stop there", 1, true), problems)
+	for _, stopTime in ipairs({false, 0}) do
+		---@diagnostic disable-next-line: assign-type-mismatch
+		r1.stations[2].stopTime = stopTime or nil
+		problems = texts(TimetableFile.check(data))
+		assert(problems:find("Circulation G2: the group is left at Mid of timetable R1, where M1 starts, but the train does not stop there", 1, true), problems)
+	end
 	r1.stations[2].stopTime = 2
 	data.circulations[4].timetables = {"R1", "M1"}
 	data.circulations[4].start.track = "T"

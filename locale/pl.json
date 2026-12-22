@@ -291,6 +291,7 @@
 	"split.notNextToLoco": "przy lokomotywie nie stoją same grupy jadące dalej ({vehicles}), tylko {found}",
 	"split.notPossible": "Podział {train} na {track} niemożliwy: {problem}; pociąg jedzie dalej w całości",
 	"split.notUncoupled": "skład nie rozdzielił się w ciągu {seconds} s",
+	"split.notYet": "Podział {train} na {track} nie jest jeszcze możliwy: {problem}; ponowna próba",
 	"split.started": "lokomotywa zostawia przy sobie {count} wag. i odczepia resztę składu",
 	"split.unknownVehicles": "nie są znane pojazdy grup jadących dalej",
 	"split.wrongWay": "następny rozkład {train} wyjeżdża w drugą stronę niż stoi lokomotywa",

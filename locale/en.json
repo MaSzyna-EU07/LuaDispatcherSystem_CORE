@@ -291,6 +291,7 @@
 	"split.notNextToLoco": "not only the groups going on ({vehicles}) stand next to the locomotive, but {found}",
 	"split.notPossible": "Splitting {train} on {track} is not possible: {problem}; the train goes on whole",
 	"split.notUncoupled": "the train has not split within {seconds} s",
+	"split.notYet": "Splitting {train} on {track} is not possible yet: {problem}; it is tried again",
 	"split.started": "the locomotive keeps {count} cars and uncouples the rest of the train",
 	"split.unknownVehicles": "the vehicles of the groups going on are not known",
 	"split.wrongWay": "the next timetable {train} leaves the other way than the locomotive stands",
