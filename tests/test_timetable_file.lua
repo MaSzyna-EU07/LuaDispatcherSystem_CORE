@@ -550,6 +550,58 @@ T.test("the groups of cars are taken in the order they leave the train: the ones
 	assert(table.concat(TimetableFile.orderOrigins(timetables, "R1", nil, groups), ",") == "y,x,z,w", "without the next timetable of the locomotive, x ends too")
 end)
 
+T.test("a group joining a train is put at the end it can be left from: the rear one if it leaves before the others, unless the train turns", function()
+	-- R1: A, J, K, M, B. The groups join at J, and may be left at K (for K1) or at M (for M1), or go on with the locomotive to R2.
+	local names = {"A", "J", "K", "M", "B"}
+	local r1 = {start = "10:00", category = "R", stations = {}}
+	for i, name in ipairs(names) do
+		r1.stations[i] = {name = name, travelTime = i > 1 and 5 or nil, stopTime = 5}
+	end
+	local timetables = {R1 = r1, R2 = timetable("B", "C", "11:30"), K1 = timetable("K", "C", "11:00"), M1 = timetable("M", "C", "11:00"),
+		P = timetable("X", "J", "09:00"), Q = timetable("Y", "J", "09:00")}
+	local turns = {}
+	---@param joining table<string, string|false> The next timetables of the groups joining at J, by the timetables they come by.
+	---@param own (string|false)[] The next timetables of the groups in the train already.
+	local function order(joining, own)
+		local groups, list = {}, {}
+		for i, next in ipairs(own) do
+			table.insert(groups, {next = next or nil, previous = "O", origin = "own"})
+		end
+		for i, previous in ipairs({"P", "Q"}) do
+			if joining[previous] ~= nil then
+				local group = {next = joining[previous] or nil, previous = previous, origin = previous}
+				table.insert(groups, group)
+				table.insert(list, group)
+			end
+		end
+		local origins, places = TimetableFile.orderJoins(timetables, "R1", 2, "R2", groups, list, function(i) return turns[i] == true end)
+		local texts = {}
+		for i, origin in ipairs(origins) do
+			texts[i] = origin .. ":" .. tostring(places[origin])
+		end
+		return table.concat(texts, " ")
+	end
+	assert(order({P = "K1"}, {"R2"}) == "P:rear", "left at K, the train's own cars go on")
+	assert(order({P = "M1"}, {"K1"}) == "P:front", "the own ones are left first")
+	assert(order({P = false}, {"R2"}) == "P:rear", "left at the end, where the others go on with the locomotive")
+	assert(order({P = "R2"}, {false}) == "P:front")
+	assert(order({P = "K1"}, {"K1"}) == "P:nil" and order({P = "K1"}, {}) == "P:nil", "all together, or a locomotive without cars: anywhere")
+	assert(order({P = "M1"}, {"K1", "R2"}) == "P:front", "it should be between them: the group left first decides")
+	-- Two groups: the rear ones first, the one leaving first the farthest at the end.
+	assert(order({P = "K1", Q = "M1"}, {"R2"}) == "Q:rear P:rear", order({P = "K1", Q = "M1"}, {"R2"}))
+	assert(order({P = "R2", Q = "K1"}, {"M1"}) == "Q:rear P:front", order({P = "R2", Q = "K1"}, {"M1"}))
+	assert(order({P = "R2", Q = "M1"}, {"K1"}) == "Q:front P:front", order({P = "R2", Q = "M1"}, {"K1"}))
+	assert(order({P = "R2", Q = "M1"}, {}) == "Q:nil P:nil", "a locomotive without cars takes them as they leave: " .. order({P = "R2", Q = "M1"}, {}))
+	-- The train changes its direction at K: a group left at K is not affected, one left at M is left from the end which is the front one at J.
+	turns = {[3] = true}
+	assert(order({P = "K1"}, {"R2"}) == "P:rear")
+	assert(order({P = "M1"}, {"R2"}) == "P:front" and order({P = "R2"}, {"M1"}) == "P:rear")
+	assert(order({P = "R2", Q = "M1"}, {}) == "P:nil Q:nil", "the one left at M next to the locomotive now: " .. order({P = "R2", Q = "M1"}, {}))
+	-- And back at M: left at the end from the rear one again.
+	turns = {[3] = true, [4] = true}
+	assert(order({P = false}, {"R2"}) == "P:rear" and order({P = "M1"}, {"R2"}) == "P:front")
+end)
+
 T.test("a group of cars is left on the way of its train where its next timetable starts, and the train goes on with the other groups", function()
 	local r1, m1 = timetable("A", "B", "10:00"), timetable("Mid", "C", "10:30")
 	assert(TimetableFile.findLeaveStation(r1, m1) == 2, "at Mid, which gives no track")
