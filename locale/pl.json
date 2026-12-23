@@ -122,6 +122,7 @@
 	"parking.noWayBack": "brak wolnej drogi powrotnej na {track}, ponowna próba",
 	"parking.notGone": "brak drogi na tor postojowy do pory powrotu: zostaje przy peronie",
 	"parking.notSetOff": "pociąg nie ruszył na {target}, choć jego przebieg ustawiono {seconds} s temu",
+	"parking.otherPlatform": "tor {planned} nie będzie dostępny na czas: pociąg jedzie na {track} i stamtąd odjedzie",
 	"parking.otherTrack": "dyspozytor zwolnił tor postojowy {old}, pociąg pojedzie na {parking}",
 	"parking.out": "zjazd na {parking}",
 	"parking.parked": "odstawiony na {parking}, powrót o {time}",

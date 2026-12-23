@@ -122,6 +122,7 @@
 	"parking.noWayBack": "no free way back to {track}, tried again",
 	"parking.notGone": "no way to the parking track until it would have come back: it stays at the platform",
 	"parking.notSetOff": "the train has not set off for {target}, though its route has been set {seconds} s ago",
+	"parking.otherPlatform": "track {planned} will not be available in time: the train goes to {track} and departs from there",
 	"parking.otherTrack": "the dispatcher has released the parking track {old}, the train goes to {parking}",
 	"parking.out": "going to {parking}",
 	"parking.parked": "parked on {parking}, back at {time}",
