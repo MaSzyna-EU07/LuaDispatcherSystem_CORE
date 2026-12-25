@@ -437,7 +437,9 @@ T.test("the groups of cars going on with the locomotive and the ones left behind
 	going, staying, stayingNext, mixed = TimetableFile.splitGroups("R2", {{circulation = a, next = "R2"}, {circulation = b, next = "R3"}, {circulation = c}})
 	assert(#going == 1 and #staying == 2 and mixed, "one to R3, one to none")
 	going, staying = TimetableFile.splitGroups(nil, {{circulation = a}, {circulation = b}})
-	assert(#going == 0 and #staying == 2, "no locomotive going on")
+	assert(#going == 2 and #staying == 0, "all end with the locomotive")
+	going, staying, stayingNext, mixed = TimetableFile.splitGroups(nil, {{circulation = a}, {circulation = b, next = "R3"}})
+	assert(#going == 1 and going[1] == a and staying[1] == b and stayingNext == "R3" and not mixed, "A ends with the locomotive, B goes on")
 	-- The vehicles of a group: its own, or of its trainset.
 	assert(table.concat(TimetableFile.getGroupVehicles({vehicles = {"B10-1", "B10-2"}}), ",") == "B10-1,B10-2")
 	assert(table.concat(TimetableFile.getGroupVehicles({start = {trainset = namedTrainset("B10-3")}}), ",") == "B10-3")
@@ -457,7 +459,7 @@ T.test("the groups of cars going on with the locomotive and the ones left behind
 	local problems = texts(TimetableFile.check(data))
 	assert(problems:find("Circulation G2: vehicle B10-9 is not in the trainset it starts with", 1, true), problems)
 	assert(problems:find("Circulation G2: after timetable R1 the groups left by the locomotive go on to different timetables (R3, R4), but can wait for one only", 1, true), problems)
-	assert(problems:find("Circulation G1: after timetable R1 its group goes on with the locomotive while others stay, but its vehicles are not known", 1, true), problems)
+	assert(problems:find("Circulation G1: after timetable R1 its group stays with the locomotive while others are left, but its vehicles are not known", 1, true), problems)
 	assert(problems:find("Circulation W: `vehicles` must be a list", 1, true), problems)
 	assert(not problems:find("twice", 1, true) and not problems:find("joins", 1, true), problems)
 	-- Two trainsets of circulations starting together.
@@ -504,7 +506,7 @@ T.test("a group of cars joins a train on its way where its previous timetable en
 			origin = TimetableFile.getOrigin(circulation, #circulation.timetables)}
 	end
 	local _, atEnd, joins = TimetableFile.findSplits(data.timetables, "R1", nil, list)
-	assert(#joins == 1 and joins[1].index == 2 and joins[1].groups[1].id == "G2" and #atEnd.staying == 3)
+	assert(#joins == 1 and joins[1].index == 2 and joins[1].groups[1].id == "G2" and #atEnd.going == 3)
 	local atStart, first = TimetableFile.findStartJoins(data.timetables, "R1", "start T", list)
 	assert(#atStart == 1 and atStart[1].circulation.id == "G3" and first == nil)
 	-- The locomotive comes alone: to G1, and then G3 joins (G2 joins on the way); both end with R1, in the order of the file.
@@ -547,7 +549,7 @@ T.test("the groups of cars are taken in the order they leave the train: the ones
 	assert(table.concat(TimetableFile.orderOrigins(timetables, "R1", "R2", groups), ",") == "y,x,z,w", "x leaves as early as its group ending with R1, and comes first of those in the list")
 	groups[5] = nil
 	assert(table.concat(TimetableFile.orderOrigins(timetables, "R1", "R2", groups), ",") == "y,z,w,x")
-	assert(table.concat(TimetableFile.orderOrigins(timetables, "R1", nil, groups), ",") == "y,x,z,w", "without the next timetable of the locomotive, x ends too")
+	assert(table.concat(TimetableFile.orderOrigins(timetables, "R1", nil, groups), ",") == "y,x,z,w", "without the next timetable of the locomotive, x is left at the end, and the others stay with it")
 end)
 
 T.test("a group joining a train is put at the end it can be left from: the rear one if it leaves before the others, unless the train turns", function()
@@ -647,7 +649,7 @@ T.test("the groups starting with a locomotive must stand so that the ones left a
 	end
 	assert(check({}, "R2", "M1") == nil and check({}, "R2", false) == nil and check({}, "M1", "M1") == nil)
 	local problem = assert(check({}, "M1", "R2"))
-	assert(problem:find("group G1 is left at Mid of timetable R1, and G2 goes on", 1, true), problem)
+	assert(problem:find("group G1 is left at Mid of timetable R1, and G2 is not", 1, true), problem)
 	assert(assert(check({}, false, "R2")):find("left at B"))
 	-- Changing the direction at the station itself does not matter for the group left there, but it does for the ones left later.
 	assert(check({[2] = true}, "R2", "M1") == nil and check({[2] = true}, false, "R2") == nil and check({[2] = true}, "R2", false) ~= nil)

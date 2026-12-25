@@ -26,7 +26,7 @@ local Trainset = require("lua.core.Trainset")
 ---(see `TimetableFile.findStartPartners()`); a group of cars of such a trainset names its vehicles then (`"vehicles": [<name>, ...]`).
 ---Where some groups go on with the locomotive and the others to another timetable, or to none, the train is split (see `TimetableFile.findSplits()`):
 ---the groups going on must stand next to the locomotive, which uncouples the others, and those all go on to the same timetable, waiting for its
----locomotive. A group may also be left on the way, at a station where the train stops: the one where its next timetable starts, on the same track
+---locomotive. A locomotive with no next timetable keeps the groups with none in the same way, and is parked with them. A group may also be left on the way, at a station where the train stops: the one where its next timetable starts, on the same track
 ---(see `TimetableFile.findLeaveStation()`). The groups of a timetable may come from several trains or starts, and join its train at its first
 ---station or on its way (see `TimetableFile.findGroupJoin()`), each at the end of the train it can be left from (see `TimetableFile.orderJoins()`).
 ---Where the order of the groups in the train does not follow from that, as they go on together to their end, a timetable may give it: `"groupOrder"`,
@@ -260,7 +260,7 @@ end
 
 ---Returns when the given group of cars leaves the train of the given timetable, so that the groups can be compared: the index of the station
 ---on its way where it is left (see `TimetableFile.findLeaveStation()`), or the number of the stations if it is left at the end, or one more
----if it goes on with the locomotive (see `TimetableFile.splitGroups()`).
+---if it stays with the locomotive (see `TimetableFile.splitGroups()`).
 ---@param timetables table<string, table> The data of the timetables, by their numbers.
 ---@param number string The number of the timetable.
 ---@param locoNext string? The next timetable of the locomotive, if it has one.
@@ -269,7 +269,7 @@ end
 local function getLeavingRank(timetables, number, locoNext, group)
 	local station = group.next and TimetableFile.findLeaveStation(timetables[number], timetables[group.next]) or nil
 	local count = #Utils.asTable(Utils.asTable(timetables[number]).stations)
-	return station or ((locoNext and group.next == locoNext) and count + 1 or count)
+	return station or (group.next == locoNext and count + 1 or count)
 end
 
 ---Returns where the given groups of cars of the train of the given timetable come from (see `TimetableFile.getOrigin()`), each once, in their order,
@@ -595,15 +595,15 @@ function TimetableFile.findSplits(timetables, number, locoNext, groups)
 end
 
 ---Returns how the groups of cars of a train go on once it has finished its timetable, each group the cars of one circulation (see `TimetableFile.PARTS`):
----the circulations of the groups going on with the locomotive, to its next timetable, the ones of the groups left behind, the next timetable
----of these, and whether they go on to different timetables (or some of them to none), so that they cannot wait for one locomotive together.
+---the circulations of the groups staying with the locomotive, as they go on to its next timetable, or have none, as it, the ones of the groups
+---left behind, the next timetable of these, and whether they go on to different timetables (or some of them to none), so that they cannot wait for one locomotive together.
 ---@param locoNext string? The next timetable of the locomotive, if it has one.
 ---@param groups {circulation: table, next: string?}[] The groups, each with its next timetable, if it has one.
 ---@return table[], table[], string?, boolean
 function TimetableFile.splitGroups(locoNext, groups)
 	local going, staying, stayingNext, mixed = {}, {}, nil, false
 	for i, group in ipairs(groups) do
-		if locoNext and group.next == locoNext then
+		if group.next == locoNext then
 			table.insert(going, group.circulation)
 		else
 			if #staying > 0 and group.next ~= stayingNext then
@@ -1464,7 +1464,7 @@ function TimetableFile.findEmptyGroups(data)
 end
 
 ---Adds to the given list what is wrong with the groups of cars of the timetables of the given data of the file (see `TimetableFile.findSplits()`):
----the groups left behind, at the end or at a station on the way, going on to different timetables, a group going on with the locomotive whose
+---the groups left behind, at the end or at a station on the way, going on to different timetables, a group staying with the locomotive whose
 ---vehicles are not known (see `TimetableFile.getGroupVehicles()`), as the locomotive keeps it by them, and a group joining its train
 ---at the first station (see `TimetableFile.findStartJoins()`) on the track of the train. A group starting on a track joins its first timetable
 ---on the way at the station of that track, if the given function tells it (see `TimetableFile.findJoinStation()`).
