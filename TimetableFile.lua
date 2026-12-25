@@ -29,6 +29,7 @@ local Trainset = require("lua.core.Trainset")
 ---locomotive. A locomotive with no next timetable keeps the groups with none in the same way, and is parked with them. A group may also be left on the way, at a station where the train stops: the one where its next timetable starts, on the same track
 ---(see `TimetableFile.findLeaveStation()`). The groups of a timetable may come from several trains or starts, and join its train at its first
 ---station or on its way (see `TimetableFile.findGroupJoin()`), each at the end of the train it can be left from (see `TimetableFile.orderJoins()`).
+---They wait on another track than the train; on the one its timetable starts from, if it has come to another one: the whole train backs to them.
 ---Where the order of the groups in the train does not follow from that, as they go on together to their end, a timetable may give it: `"groupOrder"`,
 ---the IDs of the circulations of all its groups, from the locomotive, as the train leaves its first station (see `TrainGroups`).
 ---The file may also have `"shunting"`: the shunting programs, each of one shunting locomotive found by its vehicle name in the scenery (the case
@@ -1466,7 +1467,8 @@ end
 ---Adds to the given list what is wrong with the groups of cars of the timetables of the given data of the file (see `TimetableFile.findSplits()`):
 ---the groups left behind, at the end or at a station on the way, going on to different timetables, a group staying with the locomotive whose
 ---vehicles are not known (see `TimetableFile.getGroupVehicles()`), as the locomotive keeps it by them, and a group joining its train
----at the first station (see `TimetableFile.findStartJoins()`) on the track of the train. A group starting on a track joins its first timetable
+---at the first station (see `TimetableFile.findStartJoins()`) on the track of the train, unless the train is known to come to another track there
+---by its timetable before: it backs to the group then (see `TrainShunting` of the server). A group starting on a track joins its first timetable
 ---on the way at the station of that track, if the given function tells it (see `TimetableFile.findJoinStation()`).
 ---@param data table The data of the file.
 ---@param problems Message[] The list.
@@ -1500,11 +1502,15 @@ function TimetableFile.checkGroups(data, problems, getStationForTrack)
 		local locoNext = locomotive and Utils.asTable(locomotive.circulation.timetables)[locomotive.index + 1] or nil
 		local atStart = TimetableFile.findStartJoins(timetables, number, locoOrigin, list, locoNext)
 		local firstStation = Utils.asTable(Utils.asTable(timetables[number]).stations)[1]
+		local before = locomotive and Utils.asTable(locomotive.circulation.timetables)[locomotive.index - 1]
+		local comesTo = before and Utils.asTable(Utils.asTable(timetables[before]).stations) or {}
+		local trainTrack = Utils.asTable(comesTo[#comesTo]).track
 		for j, group in ipairs(atStart) do
 			local waits = group.previous and Utils.asTable(Utils.asTable(timetables[group.previous]).stations) or nil
 			local track = waits and Utils.asTable(waits[#waits]).track or Utils.asTable(group.circulation.start).track
 			local own = Utils.asTable(firstStation).track
-			if track ~= nil and own ~= nil and tostring(track) == tostring(own) then
+			local backs = trainTrack ~= nil and tostring(trainTrack) ~= tostring(own)
+			if track ~= nil and own ~= nil and tostring(track) == tostring(own) and not backs then
 				table.insert(problems, Message("circulations.problem", {circulation = tostring(group.circulation.id),
 					problem = Message("circulations.joinSameTrack", {train = number, station = tostring(Utils.asTable(firstStation).name),
 					previous = tostring(group.previous or group.origin), track = tostring(own)})}))

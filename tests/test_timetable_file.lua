@@ -519,6 +519,18 @@ T.test("a group of cars joins a train on its way where its previous timetable en
 	local problems = texts(TimetableFile.check(data))
 	assert(problems:find("Circulation G2: the group waits for timetable R1 at Mid on track 1, where the train itself stands", 1, true), problems)
 	assert(problems:find("Circulation G3: the group waits for timetable R1 at A on track 1, where the train itself stands", 1, true), problems)
+	-- The train comes to another track there: it backs to the group on the track it starts from.
+	local function joined(track)
+		local own, other = timetable("Z", "A", "08:00"), timetable("Y", "A", "08:10")
+		local start = timetable("A", "B", "10:00")
+		own.stations[#own.stations].track, other.stations[#other.stations].track, start.stations[1].track = track, "4", "4"
+		return texts(TimetableFile.check({timetables = {P = own, Q = other, R = start}, circulations = {
+			{id = "L", part = "locomotive", start = {track = "T"}, timetables = {"P", "R"}}, {id = "C", part = "cars", start = {track = "T"}, timetables = {"P", "R"}},
+			{id = "L2", part = "locomotive", start = {track = "U"}, timetables = {"Q"}}, {id = "G", part = "cars", start = {track = "U"}, timetables = {"Q", "R"}}}}))
+	end
+	assert(joined("12") == "", joined("12"))
+	assert(joined("4"):find("Circulation G: the group waits for timetable R at A on track 4, where the train itself stands", 1, true), joined("4"))
+	assert(joined(nil):find("where the train itself stands", 1, true), "not known")
 	-- A stopping time of zero is no stop either.
 	for _, stopTime in ipairs({false, 0}) do
 		---@diagnostic disable-next-line: assign-type-mismatch
