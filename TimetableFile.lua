@@ -18,7 +18,8 @@ local Trainset = require("lua.core.Trainset")
 ---A circulation may be of a part of the trains only (`"part"`, see `TimetableFile.PARTS`): of a locomotive (`"locomotive"`) or of a group of cars
 ---(`"cars"`), as the real circulations of the locomotives and of the cars are. A train is then made of the locomotive and the cars whose
 ---circulations have its timetable, and where the next timetables of the two differ, the locomotive is changed (see `LocoChange` of the server):
----it leaves the cars, which wait for the locomotive of their next timetable. A timetable may be in one circulation of the whole train, or in one
+---it leaves the cars, which wait for the locomotive of their next timetable; with a long layover, or with no next timetable, it takes them
+---to a parking track first (see `TimetableFile.CARS_PARKING_MIN`). A timetable may be in one circulation of the whole train, or in one
 ---of a locomotive and in any of cars, each of one group of cars; a timetable of the cars needs a locomotive, while one of a locomotive alone is
 ---the run of the locomotive without cars. A circulation of a part starts on a track. A circulation of a locomotive and the ones of cars starting
 ---on the same track with the same timetable start together, coupled, as one trainset, which only one of them may give
@@ -50,6 +51,10 @@ TimetableFile.NUMBER_FIELDS = {"km", "speed", "tracks", "travelTime", "stopTime"
 
 ---From how many minutes of a layover the train of a circulation is parked, if the circulation does not say (see `Parking` of the server).
 TimetableFile.PARKING_DEFAULT = 30
+---From how many minutes of a layover the cars left by their locomotive (see `TimetableFile.PARTS`) are parked at the earliest, even if their
+---circulation gives fewer: the moves there take a while, and the next locomotive comes for them up to 55 minutes before their departure
+---(see `LocoChange` of the server).
+TimetableFile.CARS_PARKING_MIN = 60
 
 ---The kinds of the cars of a task of a shunting program: freight (`"t"`) or passenger (`"o"`), with whether they are passenger cars.
 TimetableFile.SHUNTING_CARS = {t = false, o = true}
