@@ -29,6 +29,8 @@ local Trainset = require("lua.core.Trainset")
 ---locomotive. A group may also be left on the way, at a station where the train stops: the one where its next timetable starts, on the same track
 ---(see `TimetableFile.findLeaveStation()`). The groups of a timetable may come from several trains or starts, and join its train at its first
 ---station or on its way (see `TimetableFile.findGroupJoin()`), each at the end of the train it can be left from (see `TimetableFile.orderJoins()`).
+---Where the order of the groups in the train does not follow from that, as they go on together to their end, a timetable may give it: `"groupOrder"`,
+---the IDs of the circulations of all its groups, from the locomotive, as the train leaves its first station (see `TrainGroups`).
 ---The file may also have `"shunting"`: the shunting programs, each of one shunting locomotive found by its vehicle name in the scenery (the case
 ---of its letters does not matter, as the simulator gives it in lower case), which stands on its home track and goes back there after each task: `{"id": "Rem-SM42", "locomotive": "SM42-550", "home": "Rem_It16",
 ---"tasks": [{"start": "09:45", "from": "Rem_It12", "to": "Rem_It102", "cars": "t"}, ...]}`. The tasks are done one after another, from the first
@@ -289,6 +291,28 @@ local function getOrigins(timetables, number, locoNext, groups)
 	return origins, ranks
 end
 
+---Returns the places of the groups from each place the given groups of cars come from in the order the given timetable wants (`"groupOrder"`,
+---see `TimetableFile`): the first and the last one, from the locomotive. Returns an empty table if it gives none, or leaves out any of the groups.
+---@param timetable table? The data of the timetable.
+---@param groups {circulation: table?, origin: string}[] The groups.
+---@return table<string, {first: integer, last: integer}>
+local function getWantedPlaces(timetable, groups)
+	local positions, places = {}, {}
+	for i, id in ipairs(Utils.asTable(Utils.asTable(timetable).groupOrder)) do
+		positions[tostring(id)] = i
+	end
+	for i, group in ipairs(groups) do
+		local position = group.circulation and positions[tostring(group.circulation.id)]
+		if not position then
+			return {}
+		end
+		local place = places[group.origin] or {first = position, last = position}
+		place.first, place.last = math.min(place.first, position), math.max(place.last, position)
+		places[group.origin] = place
+	end
+	return places
+end
+
 ---Sorts the given places the groups of cars come from by the given function, which tells for two of them whether the first one goes first,
 ---or `nil` if it does not matter: they stay in their order then.
 ---@param origins string[] The places, see `TimetableFile.getOrigin()`.
@@ -311,7 +335,8 @@ end
 
 ---Returns where the given groups of cars of the train of the given timetable come from (see `TimetableFile.getOrigin()`), each once, in the order
 ---they leave the train: on its way (see `TimetableFile.findLeaveStation()`), then at its end, and then the ones going on with the locomotive.
----The groups from one place leave as early as the first of them; with the same, in the order of the given groups.
+---The groups from one place leave as early as the first of them; with the same, the ones the timetable wants the farthest from the locomotive
+---first (`"groupOrder"`), as the next ones are put between, or else in the order of the given groups.
 ---@param timetables table<string, table> The data of the timetables, by their numbers.
 ---@param number string The number of the timetable.
 ---@param locoNext string? The next timetable of the locomotive, if it has one.
@@ -319,9 +344,12 @@ end
 ---@return string[]
 function TimetableFile.orderOrigins(timetables, number, locoNext, groups)
 	local origins, ranks = getOrigins(timetables, number, locoNext, groups)
+	local wanted = getWantedPlaces(timetables[number], groups)
 	return sortOrigins(origins, function(a, b)
 		if ranks[a] ~= ranks[b] then
 			return ranks[a] < ranks[b]
+		elseif wanted[a] and wanted[b] then
+			return wanted[a].first > wanted[b].first
 		end
 	end)
 end
@@ -392,7 +420,7 @@ end
 ---earlier than one in it already is put at that end, and one leaving later at the other one. That is the rear end, unless the train changes
 ---its direction an odd number of times before it leaves the group: its locomotive is run around it then, so the front end is away from it.
 ---If a group would have to be put between the others, the one leaving the train first counts. It does not matter for the groups leaving all
----together, or joining a locomotive without cars.
+---together, or joining a locomotive without cars: they are put as the timetable wants them (`"groupOrder"`), if it can be done.
 ---The groups put at the rear are taken first, so that the locomotive comes back to the front with the other ones, and at each end the group
 ---which has to stand the farthest from the middle of the train is taken last.
 ---@param timetables table<string, table> The data of the timetables, by their numbers.
@@ -411,12 +439,18 @@ function TimetableFile.orderJoins(timetables, number, index, locoNext, groups, j
 		isJoining[group] = true
 	end
 	-- When the groups in the train already leave it: neither the ones left before, or here, nor the ones joining later.
-	local onBoard = {}
+	local onBoard, others = {}, {}
 	for i, group in ipairs(groups) do
 		local rank = getLeavingRank(timetables, number, locoNext, group)
 		if not isJoining[group] and rank > index and (TimetableFile.findGroupJoin(timetables, number, group) or 0) < index then
 			table.insert(onBoard, rank)
+			table.insert(others, group.origin)
 		end
+	end
+	-- The order wanted is the one at the first station: the locomotive is at the other end after an odd number of direction changes.
+	local wanted, turned = getWantedPlaces(timetables[number], groups), false
+	for i = 2, index do
+		turned = turned ~= turnsAt(i)
 	end
 	local places, decidedBy = {}, {}
 	for i, group in ipairs(joining) do
@@ -430,6 +464,18 @@ function TimetableFile.orderJoins(timetables, number, index, locoNext, groups, j
 		end
 	end
 	local origins, ranks = getOrigins(timetables, number, locoNext, joining)
+	for i, origin in ipairs(origins) do
+		if not places[origin] and wanted[origin] and #others > 0 then
+			local before, after = true, true
+			for j, other in ipairs(others) do
+				before = before and wanted[origin].last < wanted[other].first
+				after = after and wanted[origin].first > wanted[other].last
+			end
+			if before or after then
+				places[origin] = before ~= turned and "front" or "rear"
+			end
+		end
+	end
 	sortOrigins(origins, function(a, b)
 		local atRear = places[a] == "rear"
 		if atRear ~= (places[b] == "rear") then
@@ -438,6 +484,9 @@ function TimetableFile.orderJoins(timetables, number, index, locoNext, groups, j
 			-- The one leaving first is the farthest one at the end it is left from, so it is taken last there.
 			local isLast = leavesFromRear(index, math.min(ranks[a], ranks[b]), count, turnsAt) == atRear
 			return (ranks[a] < ranks[b]) ~= isLast
+		elseif wanted[a] and wanted[b] then
+			-- The one to stand the farthest at its end is taken last there.
+			return (wanted[a].first < wanted[b].first) == (atRear ~= turned)
 		end
 	end)
 	return origins, places
@@ -1826,7 +1875,7 @@ end
 
 ---The keys of a timetable and of a station of it in the order they are written, see `TimetableFile.encode()`. The other keys come after them,
 ---in alphabetical order.
-local TIMETABLE_KEYS = {"start", "category", "name", "line", "return", "stations"}
+local TIMETABLE_KEYS = {"start", "category", "name", "line", "return", "groupOrder", "stations"}
 local STATION_KEYS = {"name", "track", "km", "speed", "tracks", "travelTime", "stopTime", "shunting"}
 local STATION_SHUNTING_KEYS = {"drop", "pickup", "leave", "count", "to", "couple"}
 local CIRCULATION_KEYS = {"id", "disabled", "carrier", "parking", "start", "timetables"}
