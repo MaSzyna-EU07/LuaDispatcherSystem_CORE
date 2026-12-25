@@ -3,6 +3,7 @@ local TimeUtils = require("lua.core.Utils.TimeUtils")
 local json = require("lua.core.json")
 local Message = require("lua.core.Message")
 local Utils = require("lua.core.utils")
+local Trainset = require("lua.core.Trainset")
 
 ---The file of the timetables and the circulations of the trains of a project, e.g. `lk2dev_timetables.json` next to `lk2dev.json`, as the server
 ---and the client read, check and write it, so that the client shows what the server does (see `Circulations` of the server):
@@ -119,22 +120,18 @@ end
 ---@param trainset string? The trainset.
 ---@return Message?
 function TimetableFile.describeTrainset(trainset)
-	if type(trainset) ~= "string" then
+	local vehicles = Utils.asTable(Trainset.parse(trainset)).vehicles
+	if not vehicles or #vehicles == 0 then
 		return nil
 	end
-	local count, first, driven = 0, nil, nil
-	-- Each vehicle: `node <range> <range> <name> dynamic <directory> <skin> <type> <offset> <driver> ...`.
-	for name, driver in trainset:gmatch("node%s+%S+%s+%S+%s+(%S+)%s+dynamic%s+%S+%s+%S+%s+%S+%s+%S+%s+(%S+)") do
-		count = count + 1
-		first = first or name
-		if not driven and driver:find("driver$") then
-			driven = name
+	local shown = vehicles[1]
+	for i, vehicle in ipairs(vehicles) do
+		if Trainset.DRIVERS[vehicle.driver] then
+			shown = vehicle
+			break
 		end
 	end
-	if count == 0 then
-		return nil
-	end
-	return Message("trainset.description", {count = count, vehicle = driven or first})
+	return Message("trainset.description", {count = #vehicles, vehicle = shown.name})
 end
 
 ---Returns the names of the vehicles of the group of cars of the given circulation of cars: the ones it names (`"vehicles"`), or else the ones
@@ -524,13 +521,7 @@ end
 ---@param trainset string? The trainset.
 ---@return string[]
 function TimetableFile.getTrainsetVehicles(trainset)
-	local names = {}
-	if type(trainset) == "string" then
-		for name in trainset:gmatch("node%s+%S+%s+%S+%s+(%S+)%s+dynamic") do
-			table.insert(names, name)
-		end
-	end
-	return names
+	return Trainset.getNames(trainset)
 end
 
 ---Adds to the given list what is wrong with the names of the vehicles of the trainsets of the given data of the file: of the circulations

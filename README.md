@@ -25,6 +25,7 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `TrainWays.lua` | The ways of the trains through the map, through the stations of their timetables: where each train goes, and how far it has to go to a schematic |
 | `MapIndex.lua` | What the indexes of all schematics tell together: the schematic of each station, the station of each track, the tracks which meet, the ends of the scenery, and the stations and the halts with the stops which may come after each one |
 | `Pathfinder/` | Route search on a schematic and the itineraries it produces, and the search of the ways of the trains through the schematics as a whole (`MapPathfinder.lua`) |
+| `Trainset.lua` | A trainset as the scenery and the starter write it: its text read and written again, and its vehicles moved, turned, removed and coupled |
 | `Heap.lua` | A binary heap (priority queue), used by the pathfinder |
 | `Protocol.lua` | The protocols between the server and the client: the binary log file (header, version, opcodes, the parameters of each message, the encoding of the values) and the tokens of the text commands |
 | `Testing/` | The test cases and their summary (`Test.lua`), and the runner of the test files of a repository and of CORE (`Runner.lua`) |
