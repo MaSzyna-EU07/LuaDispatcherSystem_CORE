@@ -326,6 +326,61 @@ function TimetableFile.orderOrigins(timetables, number, locoNext, groups)
 	end)
 end
 
+---Returns whether the groups of cars leaving the train of a timetable at the given place (see `getLeavingRank()`) are left from its end which is
+---the rear one at the given station: each direction change between the two has the locomotive run around the train, to its other end.
+---@param index integer The index of the station.
+---@param rank integer When the groups leave the train.
+---@param count integer The number of the stations of the timetable.
+---@param turnsAt fun(index: integer): boolean Returns whether the train changes its direction at the station of the given index.
+---@return boolean
+local function leavesFromRear(index, rank, count, turnsAt)
+	local rear = true
+	for i = index + 1, math.min(rank, count) - 1 do
+		if turnsAt(i) then
+			rear = not rear
+		end
+	end
+	return rear
+end
+
+---Returns what is wrong with the order of the given groups of cars, which start coupled to the locomotive of the given circulation, on their first
+---timetable: a group left on the way or at the end which stands between the locomotive and one going on then, as only the cars away from
+---the locomotive can be left (see `TimetableFile.findSplits()`). The locomotive is taken to lead the train from its start.
+---@param data table The data of the file.
+---@param locomotive table The circulation of the locomotive.
+---@param groups table[] The circulations of the groups, in their order from the locomotive.
+---@param turnsAt fun(index: integer): boolean Returns whether the train changes its direction at the station of the given index of the timetable.
+---@return Message[]
+function TimetableFile.checkGroupOrder(data, locomotive, groups, turnsAt)
+	local timetables = Utils.asTable(data.timetables)
+	local numbers = Utils.asTable(locomotive.timetables)
+	local number, locoNext = numbers[1], numbers[2]
+	local stations = Utils.asTable(Utils.asTable(timetables[number]).stations)
+	local problems, told = {}, {}
+	if #stations == 0 then
+		return problems
+	end
+	local ranks = {}
+	for i, circulation in ipairs(groups) do
+		ranks[i] = getLeavingRank(timetables, number, locoNext, {next = Utils.asTable(circulation.timetables)[2]})
+	end
+	for i = 1, #groups do
+		for j = i + 1, #groups do
+			local first = math.min(ranks[i], ranks[j])
+			local left, going = groups[i], groups[j]
+			if ranks[j] < ranks[i] then
+				left, going = going, left
+			end
+			if ranks[i] ~= ranks[j] and not told[left] and (left == groups[i]) == leavesFromRear(1, first, #stations, turnsAt) then
+				told[left] = true
+				local station = tostring(Utils.asTable(stations[math.min(first, #stations)]).name)
+				table.insert(problems, Message("trainset.groupOrder", {group = tostring(left.id), other = tostring(going.id), train = tostring(number), station = station}))
+			end
+		end
+	end
+	return problems
+end
+
 ---The end of the train a group of cars is put at when it joins it, by the way the train leaves that station: `"front"`, next to the locomotive,
 ---or `"rear"`.
 ---@alias TimetableJoinPlace "front"|"rear"
@@ -351,16 +406,6 @@ end
 ---@return string[], table<string, TimetableJoinPlace>
 function TimetableFile.orderJoins(timetables, number, index, locoNext, groups, joining, turnsAt)
 	local count = #Utils.asTable(Utils.asTable(timetables[number]).stations)
-	-- Whether the groups of the given rank are left from the end which is the rear one now.
-	local function leavesFromRear(rank)
-		local rear = true
-		for i = index + 1, math.min(rank, count) - 1 do
-			if turnsAt(i) then
-				rear = not rear
-			end
-		end
-		return rear
-	end
 	local isJoining = {}
 	for i, group in ipairs(joining) do
 		isJoining[group] = true
@@ -380,7 +425,7 @@ function TimetableFile.orderJoins(timetables, number, index, locoNext, groups, j
 			local first = math.min(rank, other)
 			if rank ~= other and first < (decidedBy[group.origin] or math.huge) then
 				decidedBy[group.origin] = first
-				places[group.origin] = (rank < other) == leavesFromRear(first) and "rear" or "front"
+				places[group.origin] = (rank < other) == leavesFromRear(index, first, count, turnsAt) and "rear" or "front"
 			end
 		end
 	end
@@ -391,7 +436,7 @@ function TimetableFile.orderJoins(timetables, number, index, locoNext, groups, j
 			return atRear
 		elseif ranks[a] ~= ranks[b] then
 			-- The one leaving first is the farthest one at the end it is left from, so it is taken last there.
-			local isLast = leavesFromRear(math.min(ranks[a], ranks[b])) == atRear
+			local isLast = leavesFromRear(index, math.min(ranks[a], ranks[b]), count, turnsAt) == atRear
 			return (ranks[a] < ranks[b]) ~= isLast
 		end
 	end)
@@ -1245,6 +1290,9 @@ function TimetableFile.check(data, options)
 	end
 	TimetableFile.checkTrainsetVehicles(data, problems)
 	TimetableFile.checkStartTogether(data, problems)
+	for i, circulation in ipairs(TimetableFile.findEmptyGroups(data)) do
+		table.insert(problems, Message("circulations.problem", {circulation = tostring(circulation.id), problem = Message("circulations.groupEmpty")}))
+	end
 	TimetableFile.checkGroups(data, problems, options.getStationForTrack)
 	for i, number in ipairs(Utils.tableGetSortedKeys(carsOf)) do
 		if not used[number].locomotive then
@@ -1313,6 +1361,57 @@ function TimetableFile.checkStartTogether(data, problems)
 			end
 		end
 	end
+end
+
+---Returns the circulations of groups of cars, not disabled, which start with a trainset given in the file, but have none of its cars: the ones they
+---name (`"vehicles"`) are not there, or, for the only group without names, which has all the cars no other group names, none are left. Of several
+---groups without names none has any. The locomotive, which is the vehicle with a driver and its unit, is no car. A group whose cars are given by
+---no trainset starting with it is left out, as they may be e.g. brought by a shunting program.
+---@param data table The data of the file.
+---@return table[]
+function TimetableFile.findEmptyGroups(data)
+	local empty = {}
+	local circulations = TimetableFile.getEnabledCirculations(data)
+	for i, giver in ipairs(circulations) do
+		local start = Utils.asTable(giver.start)
+		local first = Utils.asTable(giver.timetables)[1]
+		local trainset = TimetableFile.getPart(giver) and start.track and first and type(start.trainset) == "string" and Trainset.parse(start.trainset)
+		if trainset then
+			local groups, unnamed = {}, {}
+			for j, circulation in ipairs(circulations) do
+				local other = Utils.asTable(circulation.start)
+				if TimetableFile.getPart(circulation) == "cars" and other.track == start.track and Utils.asTable(circulation.timetables)[1] == first
+					and (circulation == giver or not other.trainset) then
+					table.insert(TimetableFile.isNameList(circulation.vehicles) and groups or unnamed, circulation)
+				end
+			end
+			-- The cars, and the ones named by no group.
+			local cars, left = {}, {}
+			for j, vehicle in ipairs(trainset.vehicles) do
+				cars[vehicle.name:lower()] = true
+			end
+			for j, place in ipairs(trainset:extendToUnits(trainset:getDriven())) do
+				cars[trainset.vehicles[place].name:lower()] = nil
+			end
+			for name, _ in pairs(cars) do
+				left[name] = true
+			end
+			for j, circulation in ipairs(groups) do
+				local has = false
+				for k, name in ipairs(circulation.vehicles) do
+					has = has or cars[name:lower()] == true
+					left[name:lower()] = nil
+				end
+				if not has then
+					table.insert(empty, circulation)
+				end
+			end
+			if #unnamed > 1 or not next(left) then
+				Utils.tableAddInplace(empty, unnamed)
+			end
+		end
+	end
+	return empty
 end
 
 ---Adds to the given list what is wrong with the groups of cars of the timetables of the given data of the file (see `TimetableFile.findSplits()`):

@@ -421,11 +421,11 @@ T.test("only a circulation of a locomotive and ones of cars, each of a group, ma
 	assert(TimetableFile.findSharingConflict({whole, cars}, cars, "R1") == whole)
 end)
 
----Returns a trainset of vehicles of the given names.
+---Returns a trainset of vehicles of the given names, with a driver in the first one.
 local function namedTrainset(...)
 	local nodes = {}
 	for i, name in ipairs({...}) do
-		nodes[i] = "node -1 0 " .. name .. " dynamic pkp\\ep07 ep07 ep07 0 headdriver 3 0 enddynamic"
+		nodes[i] = "node -1 0 " .. name .. " dynamic pkp\\ep07 ep07 ep07 0 " .. (i == 1 and "headdriver" or "nobody") .. " 3 0 enddynamic"
 	end
 	return "trainset x t1 0 0 " .. table.concat(nodes, " ") .. " endtrainset"
 end
@@ -600,6 +600,57 @@ T.test("a group joining a train is put at the end it can be left from: the rear 
 	-- And back at M: left at the end from the rear one again.
 	turns = {[3] = true, [4] = true}
 	assert(order({P = false}, {"R2"}) == "P:rear" and order({P = "M1"}, {"R2"}) == "P:front")
+end)
+
+T.test("a group of cars without any car of the trainset it starts with is told, but not one whose cars are given nowhere", function()
+	local function cars(id, vehicles)
+		return {id = id, part = "cars", start = {track = "T"}, vehicles = vehicles, timetables = {"R1"}}
+	end
+	---Returns the IDs of the groups found empty among the given ones, starting with a locomotive L and the cars A and B.
+	local function empty(...)
+		local data = {circulations = {{id = "L", part = "locomotive", start = {track = "T", trainset = namedTrainset("L", "A", "B")}, timetables = {"R1"}}, ...}}
+		local ids = {}
+		for i, circulation in ipairs(TimetableFile.findEmptyGroups(data)) do
+			ids[i] = circulation.id
+		end
+		return table.concat(ids, ",")
+	end
+	assert(empty(cars("G1")) == "" and empty(cars("G1", {"a"}), cars("G2")) == "", "the rest of the cars")
+	assert(empty(cars("G1", {"a", "B"}), cars("G2")) == "G2", "none left")
+	assert(empty(cars("G1", {"A", "B"}), cars("G2", {"X"}), cars("G3", {"L"})) == "G2,G3", "not there, and the locomotive")
+	assert(empty(cars("G1"), cars("G2")) == "G1,G2", "nobody knows whose the cars are")
+	-- Not together with the trainset, or disabled.
+	local other, disabled = cars("G2"), cars("G3")
+	other.start.track, disabled.disabled = "U", true
+	assert(empty(cars("G1", {"A", "B"}), other, disabled) == "")
+	-- The trainset given by a group of cars.
+	local giver = cars("G1", {"L", "A"})
+	giver.start.trainset = "trainset x t1 0 0 node -1 0 A dynamic a b c 0 nobody 0 0 enddynamic endtrainset"
+	assert(#TimetableFile.findEmptyGroups({circulations = {giver, cars("G2")}}) == 1 and #TimetableFile.findEmptyGroups({circulations = {giver}}) == 0)
+	-- A whole train has no groups, and a trainset which cannot be read is told elsewhere.
+	giver.part, giver.start.trainset = nil, giver.start.trainset
+	assert(#TimetableFile.findEmptyGroups({circulations = {giver, cars("G2")}}) == 0)
+	local problems = texts(TimetableFile.check({timetables = {R1 = timetable("A", "B", "10:00")}, circulations = {
+		{id = "L", part = "locomotive", start = {track = "T", trainset = namedTrainset("L", "A")}, timetables = {"R1"}}, cars("G1", {"A"}), cars("G2")}}))
+	assert(problems == "Circulation G2: the group has no cars in the trainset it starts with", problems)
+end)
+
+T.test("the groups starting with a locomotive must stand so that the ones left are away from it", function()
+	local timetables = {R1 = timetable("A", "B", "10:00"), M1 = timetable("Mid", "C", "10:30"), R2 = timetable("B", "D", "12:00")}
+	local function check(turns, ...)
+		local groups = {}
+		for i, next in ipairs({...}) do
+			groups[i] = {id = "G" .. i, timetables = {"R1", next or nil}}
+		end
+		local problems = TimetableFile.checkGroupOrder({timetables = timetables}, {timetables = {"R1", "R2"}}, groups, function(i) return turns[i] == true end)
+		return #problems > 0 and tostring(problems[1]) or nil
+	end
+	assert(check({}, "R2", "M1") == nil and check({}, "R2", false) == nil and check({}, "M1", "M1") == nil)
+	local problem = assert(check({}, "M1", "R2"))
+	assert(problem:find("group G1 is left at Mid of timetable R1, and G2 goes on", 1, true), problem)
+	assert(assert(check({}, false, "R2")):find("left at B"))
+	-- Changing the direction at the station itself does not matter for the group left there, but it does for the ones left later.
+	assert(check({[2] = true}, "R2", "M1") == nil and check({[2] = true}, false, "R2") == nil and check({[2] = true}, "R2", false) ~= nil)
 end)
 
 T.test("a group of cars is left on the way of its train where its next timetable starts, and the train goes on with the other groups", function()
