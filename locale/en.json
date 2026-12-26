@@ -406,6 +406,7 @@
 	"trainset.locomotiveInGroup": "vehicle {vehicle} with the driver is in the group of cars {group}",
 	"trainset.noDriver": "the trainset has no driver",
 	"trainset.noGroup": "in no group of cars: {vehicles} (only a second locomotive may be in none)",
+	"trainset.noTexture": "the simulator does not have the textures of these vehicles: {vehicles}",
 	"trainset.notCoupled": "vehicles {vehicle} and {other} are not coupled",
 	"trainset.severalDrivers": "the trainset has more than one driver ({vehicles})",
 	"trainset.twoGroups": "vehicle {vehicle} is in two groups: {group} and {other}",

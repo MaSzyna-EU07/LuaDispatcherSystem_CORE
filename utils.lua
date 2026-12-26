@@ -22,15 +22,28 @@ _FSPrefix = ""
 
 ---Loads a file from a given path and returns its contents, or `nil` if the file has not been found.
 ---@param path string The path to the file.
+---@param binary boolean? Whether its bytes are left as they are, also on Windows, e.g. of an image.
 ---@return string?
-function utils.loadFile(path)
-	local file, err = io.open(path, "r")
+function utils.loadFile(path, binary)
+	local file, err = io.open(path, binary and "rb" or "r")
 	if not file then
 		return
 	end
 	local contents = file:read("*a")
 	file:close()
 	return contents
+end
+
+---Returns whether there is a file of the given path, which can be read.
+---@param path string The path.
+---@return boolean
+function utils.fileExists(path)
+	local file = io.open(path, "r")
+	if not file then
+		return false
+	end
+	file:close()
+	return true
 end
 
 ---Saves a file to the given path with the given contents. Errors out if the file cannot be created.

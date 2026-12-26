@@ -26,7 +26,7 @@ Both repositories include this one as a git submodule at `lua/core`. Change the 
 | `MapIndex.lua` | What the indexes of all schematics tell together: the schematic of each station, the station of each track, the tracks which meet, the ends of the scenery, and the stations and the halts with the stops which may come after each one |
 | `Pathfinder/` | Route search on a schematic and the itineraries it produces, and the search of the ways of the trains through the schematics as a whole (`MapPathfinder.lua`) |
 | `Trainset.lua` | A trainset as the scenery and the starter write it: its text read and written again, and its vehicles moved, turned, removed, copied and coupled |
-| `VehicleCatalog.lua` | What the simulator knows about the vehicles, read from the definitions in its folder: their lengths, masses, speeds, loads and couplings, and the part of a track a trainset stands on |
+| `VehicleCatalog.lua` | What the simulator knows about the vehicles, read from the definitions in its folder: their lengths, masses, speeds, loads, couplings, textures and pictures, and the part of a track a trainset stands on |
 | `TrainGroups.lua` | The circulations a train is made of: the locomotive and the groups of cars, on which part of its way each is in it, their order, and changing it |
 | `Heap.lua` | A binary heap (priority queue), used by the pathfinder |
 | `Protocol.lua` | The protocols between the server and the client: the binary log file (header, version, opcodes, the parameters of each message, the encoding of the values) and the tokens of the text commands |

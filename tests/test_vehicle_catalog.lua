@@ -96,6 +96,29 @@ T.test("two vehicles are coupled by what their ends which meet have", function()
 	assert(set:turn({1}) and set.vehicles[1].coupling == "35", set.vehicles[1].coupling)
 end)
 
+T.test("the pictures and the textures of the vehicles are found as the simulator does", function()
+	files["sim/dynamic/pkp/wagon/textures.txt"] = "!=B,Folder\r\n!Eaos=x,a-b\r\n*Eaos=?\r\nABC-1.mat=Eaos,Kind,Own//v2,abc\r\nabc-2=Eaos,Kind"
+	local present = {["sim/dynamic/pkp/wagon/ABC-1,1.mat"] = true, ["sim/textures/shared.dds"] = true}
+	local fileExists = Utils.fileExists
+	---@diagnostic disable-next-line: duplicate-set-field
+	Utils.fileExists = function(path) return present[path] == true end
+	local catalog = VehicleCatalog()
+	local vehicle = trainset("t", "0", node("A", "wagon", "Eaos")).vehicles[1]
+	assert(table.concat(catalog:getPicturePaths(vehicle), ",") == "textures/mini/other.bmp" and catalog:hasTexture(vehicle) == nil, "not known without the simulator")
+	catalog:init("sim/")
+	local function paths(skin)
+		vehicle.skin = skin
+		return (table.concat(catalog:getPicturePaths(vehicle), ","):gsub("textures/mini/", ""):gsub("%.bmp", ""))
+	end
+	assert(paths("abc-1") == "Own,Kind,Folder,other" and paths("ABC-1.MAT") == "Own,Kind,Folder,other" and paths("abc-2") == "Kind,Folder,other" and paths("x") == "Folder,other", paths("abc-1"))
+	local function has(skin)
+		vehicle.skin = skin
+		return catalog:hasTexture(vehicle)
+	end
+	assert(has("abc-1") and has("abc-1.mat") and has("shared") and has("none") and has("a|b") and has("make:a.lua?x=1") and has("abc-2") == false)
+	Utils.fileExists = fileExists
+end)
+
 T.test("a trainset stands from its distance back, or on, if it is put turned, and another one is put behind it", function()
 	local catalog = newCatalog("sim/")
 	local set = trainset("t", "100", node("A", "wagon", "Eaos"), node("B", "coach", "b", nil, "-1"))

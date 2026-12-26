@@ -92,16 +92,20 @@ T.test("the vehicles removed leave the ones around them coupled", function()
 	assert(short(set) == "A 3 B 35", short(set))
 end)
 
-T.test("a vehicle turned keeps its driver looking the same way, and a part turned takes its drivers with it", function()
+T.test("a vehicle turned keeps its driver looking the same way, alone and with a part of the train", function()
 	local set = train()
 	assert(set:turn({1, 2}) and short(set) == "L'< 3 A' 115 B 99 C 0", short(set))
 	assert(set:turn({1, 2}) and short(set) == "L> 3 A 115 B 99 C 0", short(set))
-	assert(#assert(set:turnPart({})) == 4 and short(set) == "C' 99 B' 115 A' 3 L'> 0", short(set))
+	assert(#assert(set:turnPart({})) == 4 and short(set) == "C' 99 B' 115 A' 3 L'< 0", short(set))
 	assert(set:turnPart({}) and short(set) == "L> 3 A 115 B 99 C 0", short(set))
 	assert(table.concat(assert(set:turnPart({2, 4})), ",") == "2,3,4" and short(set) == "L> 3 C' 99 B' 115 A' 0", short(set))
 	-- A multiple unit driven from its first cab.
 	set = trainset(node("RA", 131, "headdriver"), node("S", 131), node("RB", 0, nil, "-1"))
 	assert(set:turn({1}) and short(set) == "RB> 131 S' 131 RA' 0", short(set))
+	assert(set:turnPart({}) and short(set) == "RA> 131 S 131 RB' 0", short(set))
+	-- The unit goes to the other end of the train with its driver.
+	set = trainset(node("RA", 131, "headdriver"), node("RB", 3, nil, "-1"), node("A", 0))
+	assert(set:turnPart({}) and short(set) == "A' 3 RB> 131 RA' 0", short(set))
 	-- A gap in the place of the direction.
 	set = trainset(node("L", 3, "headdriver"), node("A", 0, nil, "5"))
 	assert(not set:turn({2}) and not set:turnPart({}) and short(set) == "L> 3 A 0")

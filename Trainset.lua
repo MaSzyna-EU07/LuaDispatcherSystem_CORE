@@ -588,10 +588,23 @@ function Trainset:canTurn(indices)
 	return true
 end
 
----Turns the vehicles of the places from `first` to `last` as one: they are put in the opposite order, each one turned, with its driver in it.
+---Turns the vehicles of the places from `first` to `last`, which are whole units, as one: they are put in the opposite order, each one turned.
+---A driver goes with the unit, but still looks the same way: in the other cab of a locomotive, or at the same end of a multiple unit, where another
+---vehicle of it has come.
 ---@param first integer The first place.
 ---@param last integer The last one.
 function Trainset:turnRange(first, last)
+	-- Where the drivers will be, and whether each one looks to the front of the train.
+	local looksAhead = {}
+	for i, unit in ipairs(self:getUnits()) do
+		for j = math.max(unit.first, first), math.min(unit.last, last) do
+			local vehicle = self.vehicles[j]
+			if Trainset.DRIVERS[vehicle.driver] then
+				looksAhead[first + last - unit.last + j - unit.first] = (vehicle.driver == "headdriver") ~= Trainset.isTurned(vehicle)
+				vehicle.driver = "nobody"
+			end
+		end
+	end
 	local vehicles = {}
 	for i, vehicle in ipairs(self.vehicles) do
 		vehicles[i] = i >= first and i <= last and self.vehicles[first + last - i] or vehicle
@@ -599,14 +612,16 @@ function Trainset:turnRange(first, last)
 	-- Turned before they are coupled, as other ends of them meet.
 	for i = first, last do
 		vehicles[i].offset = Trainset.isTurned(vehicles[i]) and "0" or "-1"
+		if looksAhead[i] ~= nil then
+			vehicles[i].driver = looksAhead[i] ~= Trainset.isTurned(vehicles[i]) and "headdriver" or "reardriver"
+		end
 	end
 	self:arrange(vehicles)
 	-- The ones which have stayed next to each other: the other ends may not have all of their coupling.
 	self:setCouplings({first - 1, last}, function(coupling, index) return self:limitCoupling(index, coupling) end)
 end
 
----Turns the vehicles of the given places where they stand, each unit as one (see `:turnRange()`). A driver stays at the same place of the train,
----looking the same way: in the other cab of the vehicle, or in the vehicle which has come there. Returns whether it could be done, see `:canTurn()`.
+---Turns the vehicles of the given places where they stand, each unit as one, see `:turnRange()`. Returns whether it could be done, see `:canTurn()`.
 ---@param indices integer[] The places.
 ---@return boolean
 function Trainset:turn(indices)
@@ -620,31 +635,15 @@ function Trainset:turn(indices)
 	end
 	for i, unit in ipairs(self:getUnits()) do
 		if chosen[unit.first] then
-			-- Whether the driver at each place looks to the front of the train.
-			local looksAhead = {}
-			for j = unit.first, unit.last do
-				local vehicle = self.vehicles[j]
-				if Trainset.DRIVERS[vehicle.driver] then
-					looksAhead[j] = (vehicle.driver == "headdriver") ~= Trainset.isTurned(vehicle)
-					vehicle.driver = "nobody"
-				end
-			end
 			self:turnRange(unit.first, unit.last)
-			for j = unit.first, unit.last do
-				if looksAhead[j] ~= nil then
-					local vehicle = self.vehicles[j]
-					vehicle.driver = looksAhead[j] ~= Trainset.isTurned(vehicle) and "headdriver" or "reardriver"
-				end
-			end
 		end
 	end
 	self:fixLastCoupling()
 	return true
 end
 
----Turns the part of the train from the first to the last of the given places, with their units, or the whole one for less than two, as if it
----went through a turning triangle: in the opposite order, each vehicle turned, with its driver in it. Returns the places turned, or `nil` if it
----could not be done, see `:canTurn()`.
+---Turns the part of the train from the first to the last of the given places, with their units, or the whole one for less than two: in the
+---opposite order, each vehicle turned, see `:turnRange()`. Returns the places turned, or `nil` if it could not be done, see `:canTurn()`.
 ---@param indices integer[] The places, in their order.
 ---@return integer[]?
 function Trainset:turnPart(indices)
@@ -657,6 +656,7 @@ function Trainset:turnPart(indices)
 		return nil
 	end
 	self:turnRange(ends[1], ends[#ends])
+	self:fixLastCoupling()
 	return places
 end
 
@@ -696,7 +696,8 @@ function Trainset.getFreeName(name, taken)
 end
 
 ---Returns what is wrong with this trainset itself: no driver, if it needs one, or several of them, and vehicles which are not coupled; and,
----if the vehicles of the simulator are known, couplings the vehicles cannot have, and loads they do not take.
+---if the vehicles of the simulator are known, couplings the vehicles cannot have, loads they do not take, and textures
+---which are not there.
 ---@param needsDriver boolean Whether it needs a driver, e.g. the one of a circulation which is not only of cars.
 ---@return Message[]
 function Trainset:check(needsDriver)
@@ -723,7 +724,22 @@ function Trainset:check(needsDriver)
 		end
 	end
 	self:checkLoads(problems)
+	self:checkTextures(problems)
 	return problems
+end
+
+---Adds to the given list the vehicles whose textures the simulator does not have, if its vehicles are known.
+---@param problems Message[] The list.
+function Trainset:checkTextures(problems)
+	local names = {}
+	for i, vehicle in ipairs(self.vehicles) do
+		if self.catalog and self.catalog:hasTexture(vehicle) == false then
+			table.insert(names, vehicle.name)
+		end
+	end
+	if #names > 0 then
+		table.insert(problems, Message("trainset.noTexture", {vehicles = table.concat(names, ", ")}))
+	end
 end
 
 ---Adds to the given list the loads the vehicles do not take, which the simulator leaves out, and the ones they have too much of, which it

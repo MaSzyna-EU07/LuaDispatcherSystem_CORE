@@ -406,6 +406,7 @@
 	"trainset.locomotiveInGroup": "pojazd z maszynistą {vehicle} jest w grupie wagonów {group}",
 	"trainset.noDriver": "skład nie ma maszynisty",
 	"trainset.noGroup": "poza grupami wagonów: {vehicles} (bez grupy może być tylko druga lokomotywa)",
+	"trainset.noTexture": "symulator nie ma tekstur tych pojazdów: {vehicles}",
 	"trainset.notCoupled": "pojazdy {vehicle} i {other} nie są sprzęgnięte",
 	"trainset.severalDrivers": "skład ma więcej niż jednego maszynistę ({vehicles})",
 	"trainset.twoGroups": "pojazd {vehicle} jest w dwóch grupach: {group} i {other}",

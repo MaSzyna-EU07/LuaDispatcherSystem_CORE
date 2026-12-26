@@ -24,6 +24,10 @@ local VehicleCatalog = Class:derive("VehicleCatalog")
 ---vehicles without a definition, which are left out of them.
 ---@alias VehicleMeasure {length: number, mass: number, maxSpeed: number?, unknown: string[]}
 
+---What `textures.txt` tells about a skin: its name as it is written there, which is the one of its files, and the names of its pictures, from
+---the most exact one.
+---@alias VehicleSkin {skin: string, pictures: string[]}
+
 ---How far behind another trainset one is put, in meters: more than the 8 meters by which the simulator may move a trainset put at the start of a track.
 VehicleCatalog.GAP = 10
 ---The mass of a unit of a load which is not told, in kilograms, as in the simulator. The one of a tonne too.
@@ -33,6 +37,10 @@ local CONTROL = 4
 ---The tractions of the engines, by their types. The other ones have none.
 ---@type table<string, "electric"|"diesel">
 local TRACTIONS = {ElectricSeriesMotor = "electric", ElectricInductionMotor = "electric", DieselEngine = "diesel", DieselElectric = "diesel"}
+---The extensions of the textures, and of the materials made of them, as the simulator looks for them.
+local TEXTURE_EXTENSIONS = {"mat", "dds", "ktx2", "tga", "png", "bmp", "jpg", "tex"}
+---The picture of a vehicle which has no other one, as the simulator has it.
+local UNKNOWN_PICTURE = "textures/mini/other.bmp"
 ---How deep the files included may include others.
 local MAX_DEPTH = 8
 
@@ -47,6 +55,12 @@ function VehicleCatalog:new()
 	---The masses of the units of the loads, in kilograms, or `nil` if the simulator has not been found.
 	---@type table<string, number>?
 	self.weights = nil
+	---The skins of the vehicles, by their folders and then by their names, see `VehicleCatalog.parseSkins()`.
+	---@type table<string, table<string, VehicleSkin>>
+	self.skins = {}
+	---Whether there is a texture of each skin asked for, by the folders and the skins.
+	---@type table<string, boolean>
+	self.textures = {}
 end
 
 ---Makes the catalog read the vehicles of the simulator in the given folder.
@@ -55,6 +69,8 @@ function VehicleCatalog:init(simPath)
 	self.simPath = simPath
 	self.definitions = {}
 	self.weights = nil
+	self.skins = {}
+	self.textures = {}
 	local text = self:readFile("data/load_weights.txt")
 	if text then
 		self.weights = {}
@@ -73,13 +89,14 @@ end
 ---Returns the contents of the given file of the simulator, or `nil` if there is none. Its name may be written in another case than the one of
 ---the file, which is in lower case then, as the simulator reads it.
 ---@param path string The path in the folder of the simulator.
+---@param binary boolean? Whether its bytes are left as they are, e.g. of an image.
 ---@return string?
-function VehicleCatalog:readFile(path)
+function VehicleCatalog:readFile(path, binary)
 	if not self.simPath then
 		return nil
 	end
 	path = path:gsub("\\", "/")
-	return Utils.loadFile(self.simPath .. path) or Utils.loadFile(self.simPath .. path:lower())
+	return Utils.loadFile(self.simPath .. path, binary) or Utils.loadFile(self.simPath .. path:lower(), binary)
 end
 
 ---Returns the text of the given file of a definition, with the files it includes in their places, and without comments. A file which is not there
@@ -186,6 +203,109 @@ function VehicleCatalog:getDefinition(vehicle)
 		self.definitions[key] = text and VehicleCatalog.parseDefinition(text) or false
 	end
 	return self.definitions[key] or nil
+end
+
+---Returns the given skin as it is looked for: in lower case, without its extension.
+---@param skin string The skin.
+---@return string
+function VehicleCatalog.normalizeSkin(skin)
+	skin = skin:lower()
+	local name, extension = skin:match("^(.+)%.(%w+)$")
+	return name and Utils.isValueInTable(TEXTURE_EXTENSIONS, extension) and name or skin
+end
+
+---Returns the skins of the given `textures.txt`, by their names (see `VehicleCatalog.normalizeSkin()`), each with the picture of the vehicle
+---itself first, then the one of its kind. The picture of the whole folder has an empty text in the place of the skin.
+---@param text string The text of the file.
+---@return table<string, VehicleSkin>
+function VehicleCatalog.parseSkins(text)
+	local skins = {}
+	for line in text:gmatch("[^\r\n]+") do
+		local skin, values = line:gsub("//.*", ""):match("^%s*([^=]+)=(.*)$")
+		local first = skin and skin:sub(1, 1)
+		if skin and first ~= "*" and first ~= "@" then
+			local names = Utils.strSplit(values, ",")
+			local found = {}
+			-- The kind of the folder is told as `!=<category>,<picture>`; `!` with a vehicle is another rule.
+			for i = first == "!" and 2 or 3, 2, -1 do
+				local name = Utils.strTrim(names[i] or "")
+				if name ~= "" then
+					table.insert(found, name)
+				end
+			end
+			skin = Utils.strTrim(skin)
+			if first ~= "!" then
+				skins[VehicleCatalog.normalizeSkin(skin)] = {skin = skin:sub(1, #VehicleCatalog.normalizeSkin(skin)), pictures = found}
+			elseif skin == "!" then
+				skins[""] = {skin = "", pictures = found}
+			end
+		end
+	end
+	return skins
+end
+
+---Returns the skins of the given folder of vehicles, see `VehicleCatalog.parseSkins()`. Empty if they are not known.
+---@param folder string The folder.
+---@return table<string, VehicleSkin>
+function VehicleCatalog:getSkins(folder)
+	local key = folder:lower()
+	if not self.skins[key] then
+		local text = self:isAvailable() and self:readFile("dynamic/" .. folder .. "/textures.txt")
+		self.skins[key] = text and VehicleCatalog.parseSkins(text) or {}
+	end
+	return self.skins[key]
+end
+
+---Returns the paths of the pictures of the given vehicle seen from its side, in the folder of the simulator, from the most exact one to the one
+---of an unknown vehicle. Any of them may not be there.
+---@param vehicle TrainsetVehicle The vehicle.
+---@return string[]
+function VehicleCatalog:getPicturePaths(vehicle)
+	local skins = self:getSkins(vehicle.folder)
+	local paths = {}
+	for i, key in ipairs({VehicleCatalog.normalizeSkin(vehicle.skin), ""}) do
+		local skin = skins[key]
+		if skin then
+			for j, name in ipairs(skin.pictures) do
+				table.insert(paths, "textures/mini/" .. name .. ".bmp")
+			end
+		end
+	end
+	table.insert(paths, UNKNOWN_PICTURE)
+	return paths
+end
+
+---Returns whether the simulator has the texture of the given vehicle, or `nil` if the vehicle is not known. It is looked for as the simulator does:
+---the first one of a set, or the only one, in the folder of the vehicle, in the main one and in the one of the textures. The ones made by a script,
+---several given at once, and none are taken as there.
+---@param vehicle TrainsetVehicle The vehicle.
+---@return boolean?
+function VehicleCatalog:hasTexture(vehicle)
+	if not self:getDefinition(vehicle) then
+		return nil
+	end
+	local skin = vehicle.skin:gsub("\\", "/")
+	if skin:lower() == "none" or skin:find("[|:]") then
+		return true
+	end
+	local key = (vehicle.folder .. "/" .. skin):lower()
+	if self.textures[key] == nil then
+		self.textures[key] = false
+		local name = VehicleCatalog.normalizeSkin(skin)
+		local listed = self:getSkins(vehicle.folder)[name]
+		-- The file may be written in another case than the skin: as it is listed, or in lower case.
+		local names = {skin:sub(1, #name), name, listed and listed.skin}
+		local own = "dynamic/" .. vehicle.folder:gsub("\\", "/") .. "/"
+		for i, folder in ipairs({own, own:lower(), "", "textures/"}) do
+			for j, skinName in ipairs(names) do
+				for k, extension in ipairs(TEXTURE_EXTENSIONS) do
+					local path = self.simPath .. folder .. skinName
+					self.textures[key] = self.textures[key] or Utils.fileExists(path .. ",1." .. extension) or Utils.fileExists(path .. "." .. extension)
+				end
+			end
+		end
+	end
+	return self.textures[key]
 end
 
 ---Returns what the given vehicle and the next one can be coupled by, as the simulator lets them be: the bits both of the ends which meet have,
