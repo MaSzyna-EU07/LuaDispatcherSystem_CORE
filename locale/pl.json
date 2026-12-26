@@ -410,5 +410,6 @@
 	"trainsets.inCirculation": "w składzie obiegu {circulation}",
 	"trainsets.inList": "w składzie nr {index} z listy",
 	"trainsets.problem": "Skład nr {index} z listy: {problem}",
+	"trainsets.samePlace": "jego tor i odległość są już podane {other}, zmień jedno z nich",
 	"trainsets.sameTrainset": "w tym samym składzie"
 }

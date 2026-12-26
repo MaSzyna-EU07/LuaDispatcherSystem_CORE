@@ -359,6 +359,24 @@ function utils.strReplace(s, a, b)
 	return utils.strJoin(utils.strSplit(s, a), b)
 end
 
+---Returns the given name if it is free, or else the first free one with a number after it, from `_2` on, e.g. `"A_2"` for `"A"`. A number the name
+---already has is raised instead of getting another one after it: `"A_3"` for `"A_2"`. Only one of up to two digits is taken for such a number,
+---as a longer one may be the number of a real vehicle, e.g. `"ET22_836"`.
+---@param name string The name.
+---@param taken table<string, any> The names taken, as the keys of a table, in lower case if the case does not matter.
+---@param ignoreCase boolean? Whether the case of the letters does not matter.
+---@return string
+function utils.getFreeName(name, taken, ignoreCase)
+	local base, number = name:match("^(.+)_([1-9]%d?)$")
+	base, number = base or name, tonumber(number) or 1
+	local free = name
+	while taken[ignoreCase and free:lower() or free] do
+		number = number + 1
+		free = base .. "_" .. number
+	end
+	return free
+end
+
 ---Returns `true` if the string `s` contains the clause `c`.
 ---@param s string The string to be searched.
 ---@param c string The expected string to be found in `s`.

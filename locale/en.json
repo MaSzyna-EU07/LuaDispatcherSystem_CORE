@@ -410,5 +410,6 @@
 	"trainsets.inCirculation": "in the trainset of circulation {circulation}",
 	"trainsets.inList": "in trainset {index} of the list",
 	"trainsets.problem": "Trainset {index} of the list: {problem}",
+	"trainsets.samePlace": "its track and distance are given already {other}, change one of them",
 	"trainsets.sameTrainset": "in the same trainset"
 }

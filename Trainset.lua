@@ -1,5 +1,6 @@
 local Class = require("lua.core.class")
 local Message = require("lua.core.Message")
+local Utils = require("lua.core.utils")
 
 ---A trainset, as the scenery and the scenario starter of the simulator write it: `trainset <name> <track> <offset> <velocity> [reversed]`,
 ---then its vehicles from the front, each `node <range> <range> <name> dynamic <folder> <skin> <type> <offset> <driver> <coupling>[.<parameters>]
@@ -180,6 +181,12 @@ function Trainset:render(inLines)
 	return table.concat(lines, inLines and "\n" or " ")
 end
 
+---Returns where this trainset is put, its track and its distance from the end of it, as a text which is the same for the same place.
+---@return string
+function Trainset:getPlaceKey()
+	return self.track:lower() .. " " .. tostring(tonumber(self.offset) or self.offset)
+end
+
 ---Returns whether this trainset has vehicles which could not be read, so that it should not be changed by its vehicles.
 ---@return boolean
 function Trainset:hasUnknownVehicles()
@@ -347,6 +354,21 @@ function Trainset:getPlaces(vehicles)
 	return places
 end
 
+---Returns what the vehicle of the given place is joined to its neighbors by, on both sides together: the bits of both couplings, 0 for none.
+---@param index integer The place.
+---@return integer
+function Trainset:getJoined(index)
+	local before = self.vehicles[index - 1]
+	local own, previous = Trainset.getCoupling(self.vehicles[index]), before and Trainset.getCoupling(before) or 0
+	local all = 0
+	for i, bit in ipairs(Trainset.COUPLING_BITS) do
+		if Trainset.hasBit(own, bit) or Trainset.hasBit(previous, bit) then
+			all = all + bit
+		end
+	end
+	return all
+end
+
 ---Puts the given vehicles in this trainset, in the given order, instead of the ones it has: of its own, or of the other given trainset. The ones
 ---which have been next to each other keep their coupling, and the ones which meet get a new one, see `Trainset.joinCouplings()`.
 ---@param vehicles TrainsetVehicle[] The vehicles.
@@ -356,15 +378,7 @@ function Trainset:arrange(vehicles, other)
 	local joined, nexts, couplings = {}, {}, {}
 	for i, trainset in ipairs({self, other}) do
 		for j, vehicle in ipairs(trainset.vehicles) do
-			local before = trainset.vehicles[j - 1]
-			local own, previous = Trainset.getCoupling(vehicle), before and Trainset.getCoupling(before) or 0
-			local all = 0
-			for k, bit in ipairs(Trainset.COUPLING_BITS) do
-				if Trainset.hasBit(own, bit) or Trainset.hasBit(previous, bit) then
-					all = all + bit
-				end
-			end
-			joined[vehicle], nexts[vehicle], couplings[vehicle] = all, trainset.vehicles[j + 1], vehicle.coupling
+			joined[vehicle], nexts[vehicle], couplings[vehicle] = trainset:getJoined(j), trainset.vehicles[j + 1], vehicle.coupling
 		end
 	end
 	local last = self.vehicles[#self.vehicles]
@@ -443,6 +457,35 @@ function Trainset:removeVehicles(indices)
 		self:arrange(kept)
 	end
 	return removed
+end
+
+---Returns a new trainset of copies of the vehicles of the given places, with their units, in their order, with the header of this one. The ones
+---next to each other there are coupled as if the ones between them had been removed. The last one keeps what it has been joined by, so that it is
+---coupled so when the copy is put in a trainset (see `:insert()`), unless there is a driver, see `:fixLastCoupling()`.
+---@param indices integer[] The places.
+---@param withDrivers boolean Whether the drivers are copied too.
+---@return Trainset
+function Trainset:copyPart(indices, withDrivers)
+	local copy = assert(Trainset.parse(self:render()))
+	local places = self:extendToUnits(indices)
+	if not withDrivers then
+		for i, place in ipairs(copy:getDriven()) do
+			copy.vehicles[place].driver = "nobody"
+		end
+	end
+	if #places < #self.vehicles then
+		local vehicles = {}
+		for i, place in ipairs(places) do
+			vehicles[i] = copy.vehicles[place]
+		end
+		copy.extras = {}
+		copy:arrange(vehicles)
+	end
+	if #places > 0 and #copy:getDriven() == 0 then
+		local joined = self:getJoined(places[#places])
+		copy.vehicles[#places].coupling = tostring(Trainset.hasBit(joined, Trainset.PERMANENT) and joined - Trainset.PERMANENT or joined)
+	end
+	return copy
 end
 
 ---Puts the vehicles of the given trainset after the given place of this one, or after the unit of the vehicle there; 0 for the front.
@@ -589,20 +632,13 @@ function Trainset.setParameters(vehicle, parameters)
 	vehicle.parameters = parameters ~= "" and parameters or nil
 end
 
----Returns the given name of a vehicle if it is free, or else the first free one with a number after it, e.g. `"SM42-550_2"`. The case of the letters
----does not matter, as in the simulator.
+---Returns the given name of a vehicle if it is free, or else the first free one with a number after it, e.g. `"SM42-550_2"`
+---(see `utils.getFreeName()`). The case of the letters does not matter, as in the simulator.
 ---@param name string The name.
 ---@param taken table<string, any> The names taken, in lower case, as the keys of a table.
 ---@return string
 function Trainset.getFreeName(name, taken)
-	if not taken[name:lower()] then
-		return name
-	end
-	local number = 2
-	while taken[(name .. "_" .. number):lower()] do
-		number = number + 1
-	end
-	return name .. "_" .. number
+	return Utils.getFreeName(name, taken, true)
 end
 
 ---Returns what is wrong with this trainset itself: no driver, if it needs one, or several of them, and vehicles which are not coupled.

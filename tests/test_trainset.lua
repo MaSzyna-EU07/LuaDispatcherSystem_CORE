@@ -122,6 +122,18 @@ T.test("the vehicles of another trainset are put in, coupled with what both side
 	assert(set:insert(trainset(node("A", 0)), 1)[1] == 3, short(set))
 end)
 
+T.test("a part is copied with its units, the last vehicle keeping what it has been joined by, and the trainset itself does not change", function()
+	local set = train()
+	local copy = set:copyPart({3}, true)
+	assert(short(copy) == "B 115" and copy.track == "t1" and short(set) == "L> 3 A 115 B 99 C 0", short(copy))
+	assert(short(set:copyPart({2, 4}, true)) == "A 99 C 99", short(set:copyPart({2, 4}, true)))
+	-- With a driver, the last one has none, for the lamps of the end of the train.
+	assert(short(set:copyPart({1, 2}, true)) == "L> 3 A 0" and short(set:copyPart({1, 2}, false)) == "L 3 A 115")
+	assert(set:copyPart({1, 2, 3, 4}, true):render() == set:render())
+	set = trainset(node("L", 3, "headdriver"), node("U1", 131), node("U2", 0))
+	assert(short(set:copyPart({3}, true)) == "U1 131 U2 3", short(set:copyPart({3}, true)))
+end)
+
 T.test("the couplings, the driver and the load are set", function()
 	local set = train()
 	set:setCouplings({2, 3, 4}, function() return 7 end)
@@ -143,6 +155,9 @@ end)
 
 T.test("a name taken gets a number, regardless of the case", function()
 	assert(Trainset.getFreeName("A", {b = true}) == "A" and Trainset.getFreeName("Ab", {ab = true, ab_2 = true}) == "Ab_3")
+	-- A number is raised, one which may be of a real vehicle is left.
+	assert(Trainset.getFreeName("Ab_2", {ab = true, ab_2 = true}) == "Ab_3" and Trainset.getFreeName("Ab_9", {ab_9 = true, ab_10 = true}) == "Ab_11")
+	assert(Trainset.getFreeName("ET22_836", {et22_836 = true}) == "ET22_836_2" and Trainset.getFreeName("EP09_01", {ep09_01 = true}) == "EP09_01_2")
 end)
 
 T.test("no driver, several ones and vehicles not coupled are told", function()

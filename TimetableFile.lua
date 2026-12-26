@@ -664,6 +664,31 @@ function TimetableFile.checkTrainsetVehicles(data, problems)
 	end
 end
 
+---Adds to the given list which trainsets of no circulation are put in the same place as another trainset, on the same track at the same distance,
+---where the simulator would put one into the other: a trainset of the list before it, or of a circulation starting on a track which is not disabled.
+---@param data table The data of the file.
+---@param problems Message[] The list.
+function TimetableFile.checkTrainsetPlaces(data, problems)
+	---@type table<string, Message>
+	local taken = {}
+	for i, circulation in ipairs(TimetableFile.getEnabledCirculations(data)) do
+		local start = Utils.asTable(circulation.start)
+		local trainset = start.track and Trainset.parse(start.trainset)
+		if trainset then
+			taken[trainset:getPlaceKey()] = Message("trainsets.inCirculation", {circulation = tostring(circulation.id)})
+		end
+	end
+	for i, text in ipairs(Utils.asTable(data.trainsets)) do
+		local trainset = Trainset.parse(text)
+		local key = trainset and trainset:getPlaceKey()
+		if key and taken[key] then
+			table.insert(problems, Message("trainsets.problem", {index = i, problem = Message("trainsets.samePlace", {other = taken[key]})}))
+		elseif key then
+			taken[key] = Message("trainsets.inList", {index = i})
+		end
+	end
+end
+
 ---Returns the time to turn around and the number given by the field `"return"` of the given timetable data, if any.
 ---@param data table The timetable data.
 ---@return number?, string?
@@ -1339,6 +1364,7 @@ function TimetableFile.check(data, options)
 		end
 	end
 	TimetableFile.checkTrainsetVehicles(data, problems)
+	TimetableFile.checkTrainsetPlaces(data, problems)
 	TimetableFile.checkStartTogether(data, problems)
 	for i, circulation in ipairs(TimetableFile.findEmptyGroups(data)) do
 		table.insert(problems, Message("circulations.problem", {circulation = tostring(circulation.id), problem = Message("circulations.groupEmpty")}))

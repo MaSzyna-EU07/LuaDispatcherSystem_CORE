@@ -718,6 +718,20 @@ T.test("a group of cars is left on the way of its train where its next timetable
 	assert(problems:find("Circulation L2: timetable M1 starts at Mid, not at B, where R1 ends", 1, true), problems)
 end)
 
+T.test("a trainset of no circulation put in the same place as another one is told", function()
+	local function place(track, offset) return string.format("trainset x %s %s 0 node -1 0 %s%s dynamic a b c 0 nobody 0 0 enddynamic endtrainset", track, offset, track, offset) end
+	local data = {circulations = {
+		{id = "C1", start = {track = "T", trainset = place("sim1", "20")}, timetables = {}},
+		{id = "C2", disabled = true, start = {track = "T", trainset = place("sim2", "20")}, timetables = {}},
+		{id = "C3", start = {sceneryEnd = "E", trainset = place("sim3", "20")}, timetables = {}},
+	}, trainsets = {place("SIM1", "20.0"), place("sim1", "50"), place("sim2", "20"), place("sim3", "20"), place("sim1", "50"), "trainset broken"}}
+	local problems = {}
+	TimetableFile.checkTrainsetPlaces(data, problems)
+	assert(#problems == 2 and problems[1].values.index == 1 and problems[2].values.index == 5, #problems)
+	local text = require("lua.core.Message").toText(problems[1], "pl")
+	assert(text == "Skład nr 1 z listy: jego tor i odległość są już podane w składzie obiegu C1, zmień jedno z nich", text)
+end)
+
 T.test("a vehicle name given twice in the trainsets is told, as the simulator would not put the trainset on the tracks", function()
 	local function trainset(...)
 		local nodes = {}
