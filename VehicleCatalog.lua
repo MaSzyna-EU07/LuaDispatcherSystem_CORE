@@ -1,5 +1,6 @@
 local Class = require("lua.core.class")
 local Utils = require("lua.core.utils")
+local Trainset = require("lua.core.Trainset")
 
 ---What the simulator knows about the vehicles which may be put in a trainset (see `Trainset`): it reads the definitions of the vehicles, the files
 ---`dynamic/<folder>/<type>.fiz` in the folder of the simulator (see `:init()`), each when it is needed for the first time.
@@ -10,9 +11,14 @@ local Utils = require("lua.core.utils")
 ---@overload fun(): VehicleCatalog
 local VehicleCatalog = Class:derive("VehicleCatalog")
 
----A definition of a vehicle: its length in meters, its mass without a load in kilograms, its greatest speed in km/h, if it is given, and the loads
----it takes, in lower case, with the greatest amount and its unit, e.g. `"tonns"` or `"pieces"`.
----@alias VehicleDefinition {length: number, mass: number, maxSpeed: number?, maxLoad: number, loadUnit: string, loads: table<string, true>}
+---What an end of a vehicle can be coupled by: the bits of a coupling (see `Trainset.COUPLING_BITS`), and the system of its multiple-unit control,
+---which only works with the same one, empty if it is not given.
+---@alias VehicleEnd {coupling: integer, control: string}
+
+---A definition of a vehicle: its length in meters, its mass without a load in kilograms, its greatest speed in km/h, if it is given, the loads
+---it takes, in lower case, with the greatest amount and its unit, e.g. `"tonns"` or `"pieces"`, its ends, as it is built, and whether its engine
+---is electric or diesel, if it has one.
+---@alias VehicleDefinition {length: number, mass: number, maxSpeed: number?, maxLoad: number, loadUnit: string, loads: string[], front: VehicleEnd, rear: VehicleEnd, traction: "electric"|"diesel"|nil}
 
 ---The length and the mass with the loads of several vehicles, in meters and kilograms, the lowest of their greatest speeds, and the names of the
 ---vehicles without a definition, which are left out of them.
@@ -22,6 +28,11 @@ local VehicleCatalog = Class:derive("VehicleCatalog")
 VehicleCatalog.GAP = 10
 ---The mass of a unit of a load which is not told, in kilograms, as in the simulator. The one of a tonne too.
 local DEFAULT_WEIGHT = 1000
+---The bit of the multiple-unit control in a coupling.
+local CONTROL = 4
+---The tractions of the engines, by their types. The other ones have none.
+---@type table<string, "electric"|"diesel">
+local TRACTIONS = {ElectricSeriesMotor = "electric", ElectricInductionMotor = "electric", DieselEngine = "diesel", DieselElectric = "diesel"}
 ---How deep the files included may include others.
 local MAX_DEPTH = 8
 
@@ -121,12 +132,23 @@ function VehicleCatalog.getNumber(line, key)
 	return tonumber((VehicleCatalog.getValue(line, key) or ""):match("^%-?[%d%.]+"))
 end
 
+---Returns what an end of a vehicle can be coupled by, of the given line of a definition.
+---@param line string The line.
+---@return VehicleEnd
+function VehicleCatalog.readEnd(line)
+	local coupling = VehicleCatalog.getNumber(line, "AllowedFlag") or Trainset.BASIC_COUPLING
+	return {coupling = Trainset.normalizeCoupling(coupling), control = VehicleCatalog.getValue(line, "ControlType") or ""}
+end
+
 ---Returns the definition of the given text of its file, or `nil` if it has no length or no mass.
 ---@param text string The text.
 ---@return VehicleDefinition?
 function VehicleCatalog.parseDefinition(text)
 	local length, mass, maxSpeed = nil, nil, nil
 	local maxLoad, loadUnit, loads = 0, "", {}
+	---@type VehicleEnd, VehicleEnd
+	local front, rear = {coupling = Trainset.BASIC_COUPLING, control = ""}, {coupling = Trainset.BASIC_COUPLING, control = ""}
+	local traction = nil
 	for line in text:gmatch("[^\r\n]+") do
 		line = Utils.strTrim(line)
 		if line:find("^Param%.") then
@@ -136,14 +158,22 @@ function VehicleCatalog.parseDefinition(text)
 		elseif line:find("^Load:") then
 			maxLoad, loadUnit = VehicleCatalog.getNumber(line, "MaxLoad") or 0, (VehicleCatalog.getValue(line, "LoadQ") or ""):lower()
 			for load in (VehicleCatalog.getValue(line, "LoadAccepted") or ""):lower():gmatch("[^,]+") do
-				loads[load] = true
+				table.insert(loads, load)
 			end
+		elseif line:find("^BuffCoupl%.") then
+			front, rear = VehicleCatalog.readEnd(line), VehicleCatalog.readEnd(line)
+		elseif line:find("^BuffCoupl1%.") then
+			front = VehicleCatalog.readEnd(line)
+		elseif line:find("^BuffCoupl2%.") then
+			rear = VehicleCatalog.readEnd(line)
+		elseif line:find("^Engine:") then
+			traction = TRACTIONS[VehicleCatalog.getValue(line, "EngineType") or ""]
 		end
 	end
 	if not length or not mass then
 		return nil
 	end
-	return {length = length, mass = mass, maxSpeed = maxSpeed, maxLoad = maxLoad, loadUnit = loadUnit, loads = loads}
+	return {length = length, mass = mass, maxSpeed = maxSpeed, maxLoad = maxLoad, loadUnit = loadUnit, loads = loads, front = front, rear = rear, traction = traction}
 end
 
 ---Returns the definition of the given vehicle, or `nil` if the simulator does not have it.
@@ -158,18 +188,83 @@ function VehicleCatalog:getDefinition(vehicle)
 	return self.definitions[key] or nil
 end
 
+---Returns what the given vehicle and the next one can be coupled by, as the simulator lets them be: the bits both of the ends which meet have,
+---the control only between the same systems, and not between an electric and a diesel engine. `nil` if one of the vehicles is not known.
+---@param vehicle TrainsetVehicle The vehicle.
+---@param after TrainsetVehicle The next one.
+---@return integer?
+function VehicleCatalog:getCommonCoupling(vehicle, after)
+	local definition, other = self:getDefinition(vehicle), self:getDefinition(after)
+	if not definition or not other then
+		return nil
+	end
+	local rear = Trainset.isTurned(vehicle) and definition.front or definition.rear
+	local front = Trainset.isTurned(after) and other.rear or other.front
+	local coupling = Trainset.intersectCouplings(rear.coupling, front.coupling)
+	local sameTraction = not definition.traction or not other.traction or definition.traction == other.traction
+	if Trainset.hasBit(coupling, CONTROL) and (rear.control ~= front.control or rear.control == "" and not sameTraction) then
+		coupling = coupling - CONTROL
+	end
+	return coupling
+end
+
+---Returns whether the given vehicle takes the given load, or `nil` if the vehicle is not known.
+---@param vehicle TrainsetVehicle The vehicle.
+---@param load string The load, in any case.
+---@return boolean?
+function VehicleCatalog:takesLoad(vehicle, load)
+	local definition = self:getDefinition(vehicle)
+	if not definition then
+		return nil
+	end
+	return Utils.isValueInTable(definition.loads, load:lower())
+end
+
+---Returns how much load the given vehicle takes, in the units of its definition, or as its additional settings tell (`L` and a number),
+---or `nil` if the vehicle is not known. The load `Trainset.PANTOGRAPHS` has no limit.
+---@param vehicle TrainsetVehicle The vehicle.
+---@return number?
+function VehicleCatalog:getMaxLoad(vehicle)
+	local definition = self:getDefinition(vehicle)
+	local setting = ("." .. (vehicle.parameters or "")):match("%.L(%d+)")
+	return definition and (tonumber(setting) or definition.maxLoad) or nil
+end
+
+---Returns the loads all of the given vehicles take, in the order of the first one, leaving out the vehicles which are not known.
+---@param vehicles TrainsetVehicle[] The vehicles.
+---@return string[]
+function VehicleCatalog:getCommonLoads(vehicles)
+	local first = nil
+	for i, vehicle in ipairs(vehicles) do
+		first = first or self:getDefinition(vehicle)
+	end
+	local common = {}
+	if first then
+		for i, load in ipairs(first.loads) do
+			local taken = true
+			for j, vehicle in ipairs(vehicles) do
+				taken = taken and self:takesLoad(vehicle, load) ~= false
+			end
+			if taken then
+				table.insert(common, load)
+			end
+		end
+	end
+	return common
+end
+
 ---Returns the mass of the load of the given vehicle, in kilograms: 0 for one it does not take, which the simulator leaves out, and not more than
----of the greatest one. The load `pantstate` is not one, as it tells which pantographs are raised.
+---of the greatest one. The load `Trainset.PANTOGRAPHS` is not one, as it tells which pantographs are raised.
 ---@param vehicle TrainsetVehicle The vehicle.
 ---@return number
 function VehicleCatalog:getLoadMass(vehicle)
 	local definition = self:getDefinition(vehicle)
 	local load = vehicle.loadType and vehicle.loadType:lower()
-	if not definition or not load or load == "pantstate" or not definition.loads[load] then
+	if not definition or not load or load == Trainset.PANTOGRAPHS or not self:takesLoad(vehicle, load) then
 		return 0
 	end
 	local weight = definition.loadUnit ~= "tonns" and assert(self.weights)[load] or DEFAULT_WEIGHT
-	return Utils.clamp(tonumber(vehicle.load) or 0, 0, definition.maxLoad) * weight
+	return Utils.clamp(tonumber(vehicle.load) or 0, 0, assert(self:getMaxLoad(vehicle))) * weight
 end
 
 ---Returns the length, the mass and the greatest speed of the given vehicles together, see `VehicleMeasure`.

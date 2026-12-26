@@ -8,7 +8,8 @@ local Utils = require("lua.core.utils")
 ---(see `:render()`); the words this class does not know are kept.
 ---
 ---The coupling of a vehicle joins it to the next one, so it is not a feature of the vehicle: when the vehicles are moved, turned or removed,
----the ones which stay next to each other keep their coupling, and the ones which meet get what both of them have (see `Trainset.joinCouplings()`).
+---the ones which stay next to each other keep their coupling, and the ones which meet get all they can be coupled by, if the vehicles
+---of the simulator are known (see `:getAllowedCoupling()`), or else what both of them have (see `Trainset.joinCouplings()`).
 ---The last vehicle of a trainset with a driver has the coupling 0: the simulator puts the lamps of the end of the train on it by that.
 ---
 ---The vehicles coupled permanently, e.g. of a multiple unit, make a unit (see `:getUnits()`): they are moved, turned and removed together.
@@ -29,6 +30,8 @@ Trainset.PERMANENT = 128
 Trainset.BASIC_COUPLING = 3
 ---The drivers: in the cab at the front end of the vehicle, and at its rear end, as the vehicle is built, not as it is turned.
 Trainset.DRIVERS = {headdriver = true, reardriver = true}
+---The load which is not one: its amount tells which pantographs are raised, 1 for the front one and 2 for the rear one, added up.
+Trainset.PANTOGRAPHS = "pantstate"
 ---The simulator does not couple a vehicle to the next one if its gap is longer than this, in meters.
 local MAX_GAP = 0.5
 
@@ -45,6 +48,9 @@ function Trainset:new()
 	---The vehicles, from the front.
 	---@type TrainsetVehicle[]
 	self.vehicles = {}
+	---The vehicles of the simulator, if they are known.
+	---@type VehicleCatalog?
+	self.catalog = nil
 end
 
 ---Returns the words of the given text. A word in quotation marks may have spaces.
@@ -98,8 +104,9 @@ end
 ---Returns the trainset of the given text, or `nil` if it is not one, or more than one: it must start with the whole header, and end
 ---with `endtrainset`.
 ---@param text any The text.
+---@param catalog VehicleCatalog? The vehicles of the simulator, for what they can be coupled by and loaded with.
 ---@return Trainset?
-function Trainset.parse(text)
+function Trainset.parse(text, catalog)
 	if type(text) ~= "string" then
 		return nil
 	end
@@ -113,6 +120,7 @@ function Trainset.parse(text)
 		end
 	end
 	local trainset = Trainset()
+	trainset.catalog = catalog
 	trainset.name, trainset.track, trainset.offset, trainset.velocity = words[2], words[3], words[4], words[5]
 	local index = 6
 	while index < #words do
@@ -219,17 +227,58 @@ function Trainset.hasBit(coupling, bit)
 	return math.floor(coupling / bit) % 2 == 1
 end
 
----Returns the coupling of the given vehicle to the next one, with the bits of what it joins: 0 for none. A negative one in the text stands
----for a permanent one, as in the simulator.
----@param vehicle TrainsetVehicle The vehicle.
+---Returns the bits of the coupling of the given number, as the simulator reads it: a negative one stands for a permanent one.
+---@param coupling number The number.
 ---@return integer
-function Trainset.getCoupling(vehicle)
-	local coupling = tonumber(vehicle.coupling) or 0
+function Trainset.normalizeCoupling(coupling)
 	if coupling < 0 then
 		coupling = -coupling
 		return Trainset.hasBit(coupling, Trainset.PERMANENT) and coupling or coupling + Trainset.PERMANENT
 	end
 	return math.floor(coupling)
+end
+
+---Returns the coupling of the given vehicle to the next one, with the bits of what it joins: 0 for none.
+---@param vehicle TrainsetVehicle The vehicle.
+---@return integer
+function Trainset.getCoupling(vehicle)
+	return Trainset.normalizeCoupling(tonumber(vehicle.coupling) or 0)
+end
+
+---Returns what both of the given couplings join.
+---@param a integer One coupling.
+---@param b integer The other one.
+---@return integer
+function Trainset.intersectCouplings(a, b)
+	local coupling = 0
+	for i, bit in ipairs(Trainset.COUPLING_BITS) do
+		if Trainset.hasBit(a, bit) and Trainset.hasBit(b, bit) then
+			coupling = coupling + bit
+		end
+	end
+	return coupling
+end
+
+---Returns the given coupling without what the vehicle of the given place and the next one cannot be coupled by. A permanent coupling
+---joins nothing more, so it is always allowed.
+---@param index integer The place.
+---@param coupling integer The coupling.
+---@return integer
+function Trainset:limitCoupling(index, coupling)
+	local allowed = self:getAllowedCoupling(index)
+	if not allowed then
+		return coupling
+	end
+	return Trainset.intersectCouplings(coupling, Trainset.hasBit(allowed, Trainset.PERMANENT) and allowed or allowed + Trainset.PERMANENT)
+end
+
+---Returns all the vehicle of the given place and the next one can be coupled by (see `VehicleCatalog:getCommonCoupling()`), or `nil`
+---if it is not known, or there is no next one.
+---@param index integer The place.
+---@return integer?
+function Trainset:getAllowedCoupling(index)
+	local vehicle, after = self.vehicles[index], self.vehicles[index + 1]
+	return self.catalog and vehicle and after and self.catalog:getCommonCoupling(vehicle, after) or nil
 end
 
 ---Returns the coupling for two vehicles which meet, of the given couplings each of them has been joined by: what both of them have, but not
@@ -262,12 +311,12 @@ end
 
 ---Sets the coupling of each vehicle of the given places to the next one. The last vehicle has none to be coupled to, and is left as it is.
 ---@param indices integer[] The places.
----@param change fun(coupling: integer): integer Returns the new coupling for the one there is.
+---@param change fun(coupling: integer, index: integer): integer Returns the new coupling for the one there is, of the vehicle of the given place.
 function Trainset:setCouplings(indices, change)
 	for i, index in ipairs(indices) do
-		if self.vehicles[index + 1] then
-			local vehicle = self.vehicles[index]
-			vehicle.coupling = tostring(change(Trainset.getCoupling(vehicle)))
+		local vehicle = self.vehicles[index]
+		if vehicle and self.vehicles[index + 1] then
+			vehicle.coupling = tostring(change(Trainset.getCoupling(vehicle), index))
 		end
 	end
 	self:fixLastCoupling()
@@ -370,7 +419,8 @@ function Trainset:getJoined(index)
 end
 
 ---Puts the given vehicles in this trainset, in the given order, instead of the ones it has: of its own, or of the other given trainset. The ones
----which have been next to each other keep their coupling, and the ones which meet get a new one, see `Trainset.joinCouplings()`.
+---which have been next to each other keep their coupling, and the ones which meet get a new one, see `:getAllowedCoupling()`
+---and `Trainset.joinCouplings()`.
 ---@param vehicles TrainsetVehicle[] The vehicles.
 ---@param other Trainset? The other trainset.
 function Trainset:arrange(vehicles, other)
@@ -392,7 +442,8 @@ function Trainset:arrange(vehicles, other)
 		elseif nexts[after] == vehicle then
 			vehicle.coupling = couplings[after]
 		else
-			vehicle.coupling = tostring(Trainset.joinCouplings(joined[vehicle], joined[after]))
+			local allowed = self.catalog and self.catalog:getCommonCoupling(vehicle, after)
+			vehicle.coupling = tostring(allowed or Trainset.joinCouplings(joined[vehicle], joined[after]))
 		end
 	end
 	self.vehicles = vehicles
@@ -466,7 +517,7 @@ end
 ---@param withDrivers boolean Whether the drivers are copied too.
 ---@return Trainset
 function Trainset:copyPart(indices, withDrivers)
-	local copy = assert(Trainset.parse(self:render()))
+	local copy = assert(Trainset.parse(self:render(), self.catalog))
 	local places = self:extendToUnits(indices)
 	if not withDrivers then
 		for i, place in ipairs(copy:getDriven()) do
@@ -545,10 +596,13 @@ function Trainset:turnRange(first, last)
 	for i, vehicle in ipairs(self.vehicles) do
 		vehicles[i] = i >= first and i <= last and self.vehicles[first + last - i] or vehicle
 	end
-	self:arrange(vehicles)
+	-- Turned before they are coupled, as other ends of them meet.
 	for i = first, last do
 		vehicles[i].offset = Trainset.isTurned(vehicles[i]) and "0" or "-1"
 	end
+	self:arrange(vehicles)
+	-- The ones which have stayed next to each other: the other ends may not have all of their coupling.
+	self:setCouplings({first - 1, last}, function(coupling, index) return self:limitCoupling(index, coupling) end)
 end
 
 ---Turns the vehicles of the given places where they stand, each unit as one (see `:turnRange()`). A driver stays at the same place of the train,
@@ -641,7 +695,8 @@ function Trainset.getFreeName(name, taken)
 	return Utils.getFreeName(name, taken, true)
 end
 
----Returns what is wrong with this trainset itself: no driver, if it needs one, or several of them, and vehicles which are not coupled.
+---Returns what is wrong with this trainset itself: no driver, if it needs one, or several of them, and vehicles which are not coupled; and,
+---if the vehicles of the simulator are known, couplings the vehicles cannot have, and loads they do not take.
 ---@param needsDriver boolean Whether it needs a driver, e.g. the one of a circulation which is not only of cars.
 ---@return Message[]
 function Trainset:check(needsDriver)
@@ -659,9 +714,42 @@ function Trainset:check(needsDriver)
 	for i = 1, #self.vehicles - 1 do
 		if not self:isCoupled(i) then
 			table.insert(problems, Message("trainset.notCoupled", {vehicle = self.vehicles[i].name, other = self.vehicles[i + 1].name}))
+		else
+			local coupling = Trainset.getCoupling(self.vehicles[i])
+			if self:limitCoupling(i, coupling) ~= coupling then
+				table.insert(problems, Message("trainset.couplingNotAllowed", {vehicle = self.vehicles[i].name, other = self.vehicles[i + 1].name, coupling = coupling,
+					allowed = self:getAllowedCoupling(i)}))
+			end
 		end
 	end
+	self:checkLoads(problems)
 	return problems
+end
+
+---Adds to the given list the loads the vehicles do not take, which the simulator leaves out, and the ones they have too much of, which it
+---cuts, if its vehicles are known.
+---@param problems Message[] The list.
+function Trainset:checkLoads(problems)
+	-- The loads not taken, in the order of the vehicles, with the names of these.
+	local loads, notTaken, tooMuch = {}, {}, {}
+	for i, vehicle in ipairs(self.vehicles) do
+		local load = self.catalog and vehicle.loadType
+		if self.catalog and load and self.catalog:takesLoad(vehicle, load) == false then
+			if not notTaken[load] then
+				notTaken[load] = {}
+				table.insert(loads, load)
+			end
+			table.insert(notTaken[load], vehicle.name)
+		elseif self.catalog and load and load:lower() ~= Trainset.PANTOGRAPHS and (tonumber(vehicle.load) or 0) > (self.catalog:getMaxLoad(vehicle) or math.huge) then
+			table.insert(tooMuch, vehicle.name)
+		end
+	end
+	for i, load in ipairs(loads) do
+		table.insert(problems, Message("trainset.loadNotTaken", {load = load, vehicles = table.concat(notTaken[load], ", ")}))
+	end
+	if #tooMuch > 0 then
+		table.insert(problems, Message("trainset.loadTooBig", {vehicles = table.concat(tooMuch, ", ")}))
+	end
 end
 
 return Trainset

@@ -46,7 +46,7 @@ T.test("a definition is read with the files it includes, their parameters, and n
 	local vehicles = trainset("t", "0", node("L", "loco", "EP07"), node("A", "wagon", "Eaos"), node("X", "wagon", "None"), node("P", "coach", "part")).vehicles
 	local loco, wagon = assert(catalog:getDefinition(vehicles[1])), assert(catalog:getDefinition(vehicles[2]))
 	assert(catalog:isAvailable() and loco.length == 16 and loco.mass == 80000 and loco.maxSpeed == 125)
-	assert(wagon.length == 14 and wagon.mass == 20000 and wagon.maxSpeed == 100 and wagon.loads.coal and wagon.loads.sand and wagon.loadUnit == "tonns")
+	assert(wagon.length == 14 and wagon.mass == 20000 and wagon.maxSpeed == 100 and table.concat(wagon.loads, ",") == "coal,sand" and wagon.loadUnit == "tonns")
 	assert(catalog:getDefinition(vehicles[3]) == nil and catalog:getDefinition(vehicles[4]) == nil)
 	-- Read once.
 	files["sim/dynamic/pkp/wagon/None.fiz"] = files["sim/dynamic/pkp/coach/b.fiz"]
@@ -69,6 +69,31 @@ T.test("the vehicles are measured with their loads, without the ones not known",
 	-- Not more than the vehicle takes, and nothing of what it does not.
 	local loads = trainset("t", "0", node("A", "wagon", "Eaos", "90 coal"), node("B", "wagon", "Eaos", "30 passengers")).vehicles
 	assert(catalog:getLoadMass(loads[1]) == 58000 and catalog:getLoadMass(loads[2]) == 0, catalog:getLoadMass(loads[1]))
+end)
+
+T.test("two vehicles are coupled by what their ends which meet have", function()
+	local function definition(couplings, engine) return "Param. M=1\nDimensions: L=1\n" .. couplings .. (engine and "\nEngine: EngineType=" .. engine or "") end
+	files["sim/dynamic/pkp/unit/a.fiz"] = definition("BuffCoupl1. CType=Screw AllowedFlag=39 ControlType=en57\nBuffCoupl2. AllowedFlag=-127", "ElectricSeriesMotor")
+	files["sim/dynamic/pkp/unit/b.fiz"] = definition("BuffCoupl. AllowedFlag=-127")
+	files["sim/dynamic/pkp/unit/c.fiz"] = definition("BuffCoupl. AllowedFlag=103 ControlType=en57", "DieselEngine")
+	files["sim/dynamic/pkp/unit/d.fiz"] = definition("BuffCoupl. AllowedFlag=39", "DieselEngine")
+	files["sim/dynamic/pkp/unit/e.fiz"] = definition("BuffCoupl. AllowedFlag=39", "ElectricInductionMotor")
+	local catalog = VehicleCatalog()
+	catalog:init("sim/")
+	---Returns the coupling of vehicles of the given types, `'` after the ones turned.
+	local function common(a, b)
+		local set = trainset("t", "0", node("A", "unit", a:sub(1, 1), nil, a:find("'") and "-1"), node("B", "unit", b:sub(1, 1), nil, b:find("'") and "-1"))
+		return catalog:getCommonCoupling(set.vehicles[1], set.vehicles[2])
+	end
+	assert(common("a", "b") == 255 and common("a'", "b") == 35 and common("b", "a'") == 255 and common("b", "a") == 35, tostring(common("a'", "b")))
+	-- The control: of the same system, or with no system told, of engines of the same traction.
+	assert(common("a'", "c") == 39 and common("c", "d") == 35 and common("d", "d") == 39 and common("d", "e") == 35)
+	assert(catalog:getCommonCoupling(trainset("t", "0", node("A", "unit", "a")).vehicles[1], trainset("t", "0", node("X", "wagon", "None")).vehicles[1]) == nil)
+	-- A unit turned meets by its other ends, and one turned alone loses what they do not have.
+	local set = assert(Trainset.parse(text("t", "0", node("A", "unit", "a"), node("D", "unit", "d")), catalog))
+	set.vehicles[1].coupling = "39"
+	set.vehicles[2].coupling = "0"
+	assert(set:turn({1}) and set.vehicles[1].coupling == "35", set.vehicles[1].coupling)
 end)
 
 T.test("a trainset stands from its distance back, or on, if it is put turned, and another one is put behind it", function()
