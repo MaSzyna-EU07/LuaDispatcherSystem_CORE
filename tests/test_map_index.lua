@@ -95,6 +95,24 @@ T.test("a name with a track of a station is a station, the others are halts, and
 	assert(map.schematicStations[withHalt] == "X", "a station with no track of it there, but a station on another schematic, with a halt")
 end)
 
+T.test("the stations of a schematic are the ones on its tiles, from the left, with their platforms, until the index is generated again", function()
+	local line = {index = {tracks = {}, boundaries = {}, exits = {}, exitsToEntranceSemaphores = {}, stations = {
+		Cisie = {tracks = {}, platforms = {}, tiles = {{x = 7, y = 2}}, hasStationTrack = false},
+		Mrozy = {tracks = {}, platforms = {["2"] = "1"}, tiles = {{x = 3, y = 4}, {x = 9, y = 1}}, hasStationTrack = true},
+		Anielina = {tracks = {}, platforms = {}, tiles = {{x = 7, y = 3}}, hasStationTrack = false},
+	}}} --[[@as Schematic]]
+	local map = MapIndex()
+	map:generate({line})
+	local stations = map:getStations(line)
+	assert(#stations == 3 and stations[1].name == "Mrozy" and stations[2].name == "Cisie" and stations[3].name == "Anielina")
+	assert(stations[1].hasTracks and stations[1].platforms["2"] == "1" and not stations[2].hasTracks)
+	assert(map:getStations(line) == stations, "not made again each time")
+	line.index.stations = {}
+	map:generate({line})
+	assert(#map:getStations(line) == 0)
+	assert(#map:getStations({name = "Mrozy"} --[[@as Schematic]]) == 0, "not indexed, and its name is not a station")
+end)
+
 T.test("the tracks of a station are given in the order of their numbers, with their platforms, and the ones of all the stations by their names", function()
 	local SchematicIndex = require("lua.core.SchematicIndex")
 	local a1, a2, b1 = {trackID = "a1"}, {trackID = "a2"}, {trackID = "b1"}

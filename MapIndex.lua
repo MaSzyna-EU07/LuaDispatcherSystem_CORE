@@ -16,6 +16,10 @@ local MapIndex = Class:derive("MapIndex")
 ---A stop found from another one along the tracks (see `MapIndex:getNextStops()`): its name, and how far it is, in tiles.
 ---@alias MapIndexStop {name: string, distance: number}
 
+---A station or a halt on a schematic (see `MapIndex:getStations()`): its name, whether any of its tiles there has the number of a track, and
+---the platform of each track which has one, by the number of the track.
+---@alias SchematicStation {name: string, hasTracks: boolean, platforms: table<string, string>}
+
 ---Creates a new, empty Map Index. Call `:generate()` to fill it.
 function MapIndex:new()
 	self:clear()
@@ -76,6 +80,9 @@ function MapIndex:clear()
 	---The station of each schematic which has only one, which a train is at as soon as it is on that schematic, see `:getStopAt()`.
 	---@type table<Schematic, string>
 	self.schematicStations = {}
+	---The stations and the halts on each schematic, found when they are asked for first, see `:getStations()`.
+	---@type table<Schematic, SchematicStation[]>
+	self.stationLists = {}
 	---The ways from each stop, found when they are asked for first, see `:getWays()`.
 	---@type table<string, table<string, number>[]>
 	self.stopWays = {}
@@ -397,6 +404,31 @@ end
 ---@return ("station"|"halt")?
 function MapIndex:getStopKind(name)
 	return name and self.stopKinds[name] or nil
+end
+
+---Returns the stations and the halts on the given schematic, the ones named on its tiles (`Tile.stationName`), from the left. The name of
+---the schematic is not taken for one, e.g. on the schematic of a line. The list is the one of this index, so it must not be changed.
+---@param schematic Schematic The schematic. If it has not been indexed yet, it has no stations.
+---@return SchematicStation[]
+function MapIndex:getStations(schematic)
+	local list = self.stationLists[schematic]
+	if list then
+		return list
+	end
+	list = {}
+	if schematic.index then
+		local stations = schematic.index.stations
+		for name, data in pairs(stations) do
+			table.insert(list, {name = name, hasTracks = data.hasStationTrack, platforms = data.platforms})
+		end
+		-- The tiles are indexed column by column, so the first one of each station is the leftmost one.
+		table.sort(list, function(a, b)
+			local tileA, tileB = stations[a.name].tiles[1], stations[b.name].tiles[1]
+			return tileA.x < tileB.x or (tileA.x == tileB.x and tileA.y < tileB.y)
+		end)
+	end
+	self.stationLists[schematic] = list
+	return list
 end
 
 ---Returns the stop the given tile is at: its name, or the station of its schematic, the only one on it, as a train is at a station as soon
