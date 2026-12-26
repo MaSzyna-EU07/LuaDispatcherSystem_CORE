@@ -14,6 +14,8 @@
 	"circulations.badStart": "Timetable {train} has no valid start time",
 	"circulations.badTrainset": "its trainset must start with `trainset` and end with `endtrainset`",
 	"circulations.badVehicles": "`vehicles` must be a list of vehicle names, not empty, and only of a circulation of cars",
+	"circulations.carsMoved": "The cars of {train} wait on {track} now, not on {from}",
+	"circulations.carsNotTogether": "The cars of {train} do not stand together on one track after the shunting, they are to wait on track {track}",
 	"circulations.carsWait": "Circulation {circulation}: the cars of {train} wait on {track} for their locomotive",
 	"circulations.carsWithoutLocomotive": "timetable {train} has cars, but no circulation of a locomotive",
 	"circulations.groupEmpty": "the group has no cars in the trainset it starts with",

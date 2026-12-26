@@ -14,6 +14,8 @@
 	"circulations.badStart": "Rozkład {train} nie ma poprawnej godziny startu",
 	"circulations.badTrainset": "jego skład musi zaczynać się od `trainset` i kończyć na `endtrainset`",
 	"circulations.badVehicles": "`vehicles` musi być niepustą listą nazw pojazdów i jest tylko dla obiegu wagonów",
+	"circulations.carsMoved": "Wagony {train} czekają teraz na {track}, a nie na {from}",
+	"circulations.carsNotTogether": "Wagony {train} po manewrach nie stoją razem na jednym torze, mają czekać na torze {track}",
 	"circulations.carsWait": "Obieg {circulation}: wagony {train} czekają na {track} na lokomotywę",
 	"circulations.carsWithoutLocomotive": "rozkład {train} ma wagony, ale żaden obieg lokomotywy go nie ma",
 	"circulations.groupEmpty": "grupa nie ma żadnego wagonu w składzie, z którym startuje",
