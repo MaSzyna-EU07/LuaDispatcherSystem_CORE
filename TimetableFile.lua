@@ -664,27 +664,65 @@ function TimetableFile.checkTrainsetVehicles(data, problems)
 	end
 end
 
----Adds to the given list which trainsets of no circulation are put in the same place as another trainset, on the same track at the same distance,
----where the simulator would put one into the other: a trainset of the list before it, or of a circulation starting on a track which is not disabled.
+---A trainset put on the tracks when the session starts: of a circulation, or of the given place in the list of the trainsets of no circulation;
+---and `where` it is given, for the messages.
+---@alias PlacedTrainset {trainset: Trainset, circulation: table?, index: integer?, where: Message}
+
+---Returns the trainsets put on the tracks when the session starts: of the circulations starting on a track which are not disabled, and then
+---of no circulation.
 ---@param data table The data of the file.
----@param problems Message[] The list.
-function TimetableFile.checkTrainsetPlaces(data, problems)
-	---@type table<string, Message>
-	local taken = {}
+---@return PlacedTrainset[]
+function TimetableFile.getPlacedTrainsets(data)
+	local placed = {}
 	for i, circulation in ipairs(TimetableFile.getEnabledCirculations(data)) do
 		local start = Utils.asTable(circulation.start)
 		local trainset = start.track and Trainset.parse(start.trainset)
 		if trainset then
-			taken[trainset:getPlaceKey()] = Message("trainsets.inCirculation", {circulation = tostring(circulation.id)})
+			table.insert(placed, {trainset = trainset, circulation = circulation, where = Message("trainsets.inCirculation", {circulation = tostring(circulation.id)})})
 		end
 	end
 	for i, text in ipairs(Utils.asTable(data.trainsets)) do
 		local trainset = Trainset.parse(text)
-		local key = trainset and trainset:getPlaceKey()
-		if key and taken[key] then
-			table.insert(problems, Message("trainsets.problem", {index = i, problem = Message("trainsets.samePlace", {other = taken[key]})}))
-		elseif key then
-			taken[key] = Message("trainsets.inList", {index = i})
+		if trainset then
+			table.insert(placed, {trainset = trainset, index = i, where = Message("trainsets.inList", {index = i})})
+		end
+	end
+	return placed
+end
+
+---Returns what is wrong with the place of the given trainset, where another one is put too, so that the simulator would put one into the other:
+---they overlap on their track, or, if it is not known how long they are, they are put on the same track at the same distance. `nil` if nothing is.
+---@param trainset Trainset The trainset.
+---@param other PlacedTrainset The other one.
+---@param vehicles VehicleCatalog? The vehicles of the simulator, if they are known.
+---@return Message?
+function TimetableFile.getPlaceProblem(trainset, other, vehicles)
+	local overlapping = nil
+	if vehicles then
+		overlapping = vehicles:areOverlapping(trainset, other.trainset)
+	end
+	if overlapping then
+		return Message("trainsets.overlap", {other = other.where})
+	elseif overlapping == nil and trainset:getPlaceKey() == other.trainset:getPlaceKey() then
+		return Message("trainsets.samePlace", {other = other.where})
+	end
+	return nil
+end
+
+---Adds to the given list which trainsets are put where another one before them is (see `TimetableFile.getPlacedTrainsets()`).
+---@param data table The data of the file.
+---@param problems Message[] The list.
+---@param vehicles VehicleCatalog? The vehicles of the simulator, if they are known.
+function TimetableFile.checkTrainsetPlaces(data, problems, vehicles)
+	local placed = TimetableFile.getPlacedTrainsets(data)
+	for i, own in ipairs(placed) do
+		for j = 1, i - 1 do
+			local problem = TimetableFile.getPlaceProblem(own.trainset, placed[j], vehicles)
+			if problem then
+				table.insert(problems, own.circulation and Message("circulations.problem", {circulation = tostring(own.circulation.id), problem = problem})
+					or Message("trainsets.problem", {index = own.index, problem = problem}))
+				break
+			end
 		end
 	end
 end
@@ -1217,7 +1255,7 @@ function TimetableFile.getShuntingTracks(station)
 	return tracks
 end
 
----@alias TimetableFileCheckOptions {stations: table<string, table<string, true>>?, mapIndex: MapIndex?, checkTimetable: (fun(number: string, data: table): Message?)?, checkStart: (fun(start: table, problem: fun(message: Message)))?, getShuntingSchematic: (fun(trackID: string): any)?, getStationForTrack: (fun(trackID: string): string?)?}
+---@alias TimetableFileCheckOptions {stations: table<string, table<string, true>>?, mapIndex: MapIndex?, checkTimetable: (fun(number: string, data: table): Message?)?, checkStart: (fun(start: table, problem: fun(message: Message)))?, getShuntingSchematic: (fun(trackID: string): any)?, getStationForTrack: (fun(trackID: string): string?)?, vehicles: VehicleCatalog?}
 
 ---Returns what is wrong with the given data of the file, as far as it can be told without the map: each timetable (see `TimetableFile.checkTimetable()`),
 ---and each circulation which is not disabled: a unique ID, a known part (see `TimetableFile.PARTS`), timetables of the file which are in no other
@@ -1225,6 +1263,7 @@ end
 ---on its way where the train stops, see `TimetableFile.findLeaveStation()`), a locomotive for each timetable of cars,
 ---the names of the vehicles of a group of cars (`"vehicles"`), and a start: a track or an end of the scenery, the latter with a trainset and only
 ---for the whole train, which has the shape of a trainset, the names of the vehicles of the trainsets, given once each (see `TimetableFile.checkTrainsetVehicles()`),
+---their places (see `TimetableFile.checkTrainsetPlaces()`, with `vehicles` for their lengths),
 ---the circulations starting together (see `TimetableFile.checkStartTogether()`), the groups of cars (see `TimetableFile.checkGroups()`),
 ---and the shunting programs (see `TimetableFile.checkShunting()`). The server checks more on the map, through the options:
 ---`mapIndex` for the stations of the map a timetable leaves out (see `TimetableFile.findMissingStations()`), `checkTimetable` for a timetable
@@ -1364,7 +1403,7 @@ function TimetableFile.check(data, options)
 		end
 	end
 	TimetableFile.checkTrainsetVehicles(data, problems)
-	TimetableFile.checkTrainsetPlaces(data, problems)
+	TimetableFile.checkTrainsetPlaces(data, problems, options.vehicles)
 	TimetableFile.checkStartTogether(data, problems)
 	for i, circulation in ipairs(TimetableFile.findEmptyGroups(data)) do
 		table.insert(problems, Message("circulations.problem", {circulation = tostring(circulation.id), problem = Message("circulations.groupEmpty")}))

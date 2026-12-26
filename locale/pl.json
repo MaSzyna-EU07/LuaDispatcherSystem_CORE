@@ -406,9 +406,11 @@
 	"trainset.notCoupled": "pojazdy {vehicle} i {other} nie są sprzęgnięte",
 	"trainset.severalDrivers": "skład ma więcej niż jednego maszynistę ({vehicles})",
 	"trainset.twoGroups": "pojazd {vehicle} jest w dwóch grupach: {group} i {other}",
+	"trainset.unknownVehicles": "w folderze symulatora nie ma pojazdów: {vehicles}",
 	"trainsets.duplicateVehicle": "nazwa pojazdu {vehicle} powtarza się ({other}), symulator nie wstawi takiego składu",
 	"trainsets.inCirculation": "w składzie obiegu {circulation}",
 	"trainsets.inList": "w składzie nr {index} z listy",
+	"trainsets.overlap": "nachodzi na pojazdy {other}, zmień jego tor albo odległość",
 	"trainsets.problem": "Skład nr {index} z listy: {problem}",
 	"trainsets.samePlace": "jego tor i odległość są już podane {other}, zmień jedno z nich",
 	"trainsets.sameTrainset": "w tym samym składzie"

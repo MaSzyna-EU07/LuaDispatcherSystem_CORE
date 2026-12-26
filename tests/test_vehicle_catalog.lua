@@ -1,0 +1,114 @@
+-- The vehicles of the simulator (CORE `VehicleCatalog.lua`): their definitions read, measured, and the places of the trainsets of them.
+local T = dofile("lua/core/tests/helper.lua")
+local Utils = require("lua.core.utils")
+local Trainset = require("lua.core.Trainset")
+local TimetableFile = require("lua.core.TimetableFile")
+local VehicleCatalog = require("lua.core.VehicleCatalog")
+
+---The files of the simulator, by their paths.
+local files = {
+	["sim/data/load_weights.txt"] = "{\n    cars: 1200\n\tpassengers: 80\n}\n",
+	["sim/dynamic/pkp/loco/ep07.fiz"] = "// M=1\r\nParam. Category=train M=80000 Mred=12000 Vmax=125 PWR=2000\r\nLoad: MaxLoad=52 LoadQ=pieces LoadAccepted=pantstate\r\nDimensions: L=16 H=4.348 W=2.903\r\n",
+	["sim/dynamic/pkp/wagon/Eaos.fiz"] = "include\ncfg/body.inc 20000 14 // the mass and the length\nend\nLoad: MaxLoad=58 LoadQ=tonns LoadAccepted=Coal,Sand",
+	["sim/dynamic/pkp/wagon/cfg/body.inc"] = "Param. M=(p1) Vmax=100\ninclude cfg/size.inc (p2) end",
+	["sim/dynamic/pkp/wagon/cfg/size.inc"] = "Dimensions: H=3 L=(p1)",
+	["sim/dynamic/pkp/coach/b.fiz"] = "Param. M=40000 Vmax=160\nDimensions: L=24.5\nLoad: MaxLoad=80 LoadQ=pieces LoadAccepted=Passengers,Luggage",
+	["sim/dynamic/pkp/coach/part.fiz"] = "ffList: Size=10",
+}
+local loadFile = Utils.loadFile
+---@diagnostic disable-next-line: duplicate-set-field
+Utils.loadFile = function(path) return files[path] end
+
+---Returns the catalog of the vehicles of the simulator in the given folder.
+local function newCatalog(simPath)
+	local catalog = VehicleCatalog()
+	catalog:init(simPath)
+	return catalog
+end
+
+---Returns the text of a vehicle of the given folder and type.
+local function node(name, folder, type, load, offset)
+	return string.format("node -1 0 %s dynamic pkp\\%s skin %s %s nobody 3 %s enddynamic", name, folder, type, offset or "0", load or "0")
+end
+
+---Returns the text of a trainset on the given track at the given distance.
+local function text(track, offset, ...)
+	return "trainset x " .. track .. " " .. offset .. " 0 " .. table.concat({...}, " ") .. " endtrainset"
+end
+
+---Returns the trainset of the given text.
+local function trainset(...)
+	return assert(Trainset.parse(text(...)))
+end
+
+T.test("a definition is read with the files it includes, their parameters, and names in another case", function()
+	local catalog = newCatalog("sim/")
+	local vehicles = trainset("t", "0", node("L", "loco", "EP07"), node("A", "wagon", "Eaos"), node("X", "wagon", "None"), node("P", "coach", "part")).vehicles
+	local loco, wagon = assert(catalog:getDefinition(vehicles[1])), assert(catalog:getDefinition(vehicles[2]))
+	assert(catalog:isAvailable() and loco.length == 16 and loco.mass == 80000 and loco.maxSpeed == 125)
+	assert(wagon.length == 14 and wagon.mass == 20000 and wagon.maxSpeed == 100 and wagon.loads.coal and wagon.loads.sand and wagon.loadUnit == "tonns")
+	assert(catalog:getDefinition(vehicles[3]) == nil and catalog:getDefinition(vehicles[4]) == nil)
+	-- Read once.
+	files["sim/dynamic/pkp/wagon/None.fiz"] = files["sim/dynamic/pkp/coach/b.fiz"]
+	assert(catalog:getDefinition(vehicles[3]) == nil)
+	files["sim/dynamic/pkp/wagon/None.fiz"] = nil
+	-- Without a simulator there, or before it is told where it is, there are none.
+	assert(not newCatalog("elsewhere/"):isAvailable() and newCatalog("elsewhere/"):getDefinition(vehicles[1]) == nil)
+	catalog = VehicleCatalog()
+	assert(not catalog:isAvailable() and catalog:getDefinition(vehicles[1]) == nil and #catalog:measure(vehicles).unknown == 4)
+	catalog:init("sim/")
+	assert(catalog:isAvailable() and catalog:getDefinition(vehicles[1]))
+end)
+
+T.test("the vehicles are measured with their loads, without the ones not known", function()
+	local catalog = newCatalog("sim/")
+	local measure = catalog:measure(trainset("t", "0", node("L", "loco", "ep07", "1 pantstate"), node("A", "wagon", "Eaos", "30 coal"), node("B", "coach", "b", "50 passengers"),
+		node("X", "wagon", "None")).vehicles)
+	assert(measure.length == 54.5 and measure.mass == 80000 + 50000 + 44000 and measure.maxSpeed == 100, measure.mass)
+	assert(#measure.unknown == 1 and measure.unknown[1] == "X")
+	-- Not more than the vehicle takes, and nothing of what it does not.
+	local loads = trainset("t", "0", node("A", "wagon", "Eaos", "90 coal"), node("B", "wagon", "Eaos", "30 passengers")).vehicles
+	assert(catalog:getLoadMass(loads[1]) == 58000 and catalog:getLoadMass(loads[2]) == 0, catalog:getLoadMass(loads[1]))
+end)
+
+T.test("a trainset stands from its distance back, or on, if it is put turned, and another one is put behind it", function()
+	local catalog = newCatalog("sim/")
+	local set = trainset("t", "100", node("A", "wagon", "Eaos"), node("B", "coach", "b", nil, "-1"))
+	local from, to = catalog:getExtent(set)
+	assert(from == 61.5 and to == 100)
+	local other = trainset("u", "0", node("C", "wagon", "Eaos"))
+	assert(catalog:placeBehind(other, set) and other.track == "t" and other.offset == "51.5" and catalog:areOverlapping(set, other) == false, other.offset)
+	other.offset = "61.6"
+	assert(catalog:areOverlapping(set, other) and catalog:areOverlapping(other, set))
+	other.track = "u"
+	assert(catalog:areOverlapping(set, other) == false)
+	set.reversed = true
+	from, to = catalog:getExtent(set)
+	assert(from == 100 and to == 138.5 and catalog:placeBehind(other, set) and other.offset == "148.5")
+	-- Not known with a vehicle the simulator does not have.
+	set = trainset("t", "100", node("X", "wagon", "None"))
+	assert(catalog:getExtent(set) == nil and not catalog:placeBehind(other, set) and other.offset == "148.5" and catalog:areOverlapping(set, other) == nil)
+end)
+
+T.test("the trainsets overlapping others are told, also of two circulations, and only the ones in the same place without their lengths", function()
+	local data = {circulations = {
+		{id = "C1", start = {track = "T", trainset = text("t1", "100", node("A", "wagon", "Eaos"))}, timetables = {}},
+		{id = "C2", start = {track = "T", trainset = text("T1", "110", node("B", "wagon", "Eaos"))}, timetables = {}},
+	}, trainsets = {text("t1", "120", node("C", "wagon", "Eaos")), text("t1", "80", node("D", "wagon", "Eaos")), text("t1", "80", node("X", "wagon", "None"))}}
+	local problems = {}
+	TimetableFile.checkTrainsetPlaces(data, problems, newCatalog("sim/"))
+	local texts = {}
+	for i, problem in ipairs(problems) do
+		texts[i] = require("lua.core.Message").toText(problem, "pl")
+	end
+	assert(table.concat(texts, "\n") == [[
+Obieg C2: nachodzi na pojazdy w składzie obiegu C1, zmień jego tor albo odległość
+Skład nr 1 z listy: nachodzi na pojazdy w składzie obiegu C2, zmień jego tor albo odległość
+Skład nr 3 z listy: jego tor i odległość są już podane w składzie nr 2 z listy, zmień jedno z nich]], table.concat(texts, "\n"))
+	problems = {}
+	TimetableFile.checkTrainsetPlaces(data, problems)
+	assert(#problems == 1)
+end)
+
+Utils.loadFile = loadFile
+T.finish()
